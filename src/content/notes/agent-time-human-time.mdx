@@ -241,17 +241,12 @@ At the moment, the work runs immediately after the prompt. But you do not always
 - Product choices: **run now** for a fast response at the current price; **run tonight** to finish by morning using spare capacity where available; **run by a deadline** at any point before a chosen day or hour; **run when cheapest** within an acceptable window.
 - Let people set deadlines and cost preferences rather than only choose a model. Deadlines and cost preferences become part of the prompt and model routing, rather than external project-management details.
 
-[visual: A measured week of inference workload with deferred jobs arranged around it. Plot sourced request or token volume across weekdays, nights, and weekends, then overlay queued jobs with deadline markers to explain flexible scheduling. Keep the rough sketch schematic and data-free; add actual data, axes, metric, timezone, source, and caveats in SVG/HTML. Earlier research identified Chutes production traces and SageServe as leads to verify. Show lower workload rather than assumed unused server capacity; omit a price curve unless separately supported. Use the shared graphite/ink style and terracotta for deferred jobs.]
+\[There is public data we can visualise: [Chutes released a year of inference requests](https://github.com/HarvardMadSys/chutes_workload), with hourly and daily tables. Its timestamps are shifted and it has no geographic data, so we can show demand changing over time, but cannot label the original clock hours or weekdays. [SageServe publishes curves across three US serving regions](https://arxiv.org/html/2502.14617v3), although its [underlying trace files are currently missing](https://github.com/shashwatj07/SageServe/issues/4).\]
+
+[visual: Measured inference requests changing over relative hours or elapsed trace days, using the saved Chutes tables. Overlay deferred jobs and deadline markers to explain flexible scheduling. Label the metric, source, and shifted time axis; do not label original clock hours, weekdays, or regions. Keep a rough sketch schematic and data-free until the actual data is plotted. Show lower request volume rather than assumed unused server capacity; omit a price curve. Use the shared graphite/ink style and terracotta for deferred jobs.]
 
 ## Being able to be away
 
 What I'm presenting is a more palatable alternative to the always-at-hand vision of agents that's currently emerging. Agents working in the cloud, directable from your phone. You can talk to them anytime, anywhere. While you're playing with your kid. While you're eating dinner. While you're having coffee with a friend. They never sleep. You can text them from bed. From the toilet. They will ping you as soon as they need you, anytime, anywhere.
 
 Continuous availability does not require continuous interaction.
-
-## Research threads
-
-- What do public data and cloud providers reveal about inference demand across hours, regions, weekdays, and weekends? How do enterprise and consumer curves differ?
-- Does off-peak inference actually cost less, or is the grid parallel too simple? What infrastructure, batching, latency, and model-routing constraints affect deferred jobs?
-- How can agents infer available attention without becoming invasive, paternalistic, or confidently wrong? When is a rest suggestion useful versus annoying?
-- How do we prioritise and group requests for human judgement so overnight agent work doesn't become an overwhelming morning queue of decisions?

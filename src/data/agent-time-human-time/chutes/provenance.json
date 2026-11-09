@@ -1,0 +1,43 @@
+{
+  "checked_on": "2026-11-09",
+  "dataset": "A Year in LLM Serving \u2014 Chutes Production Trace",
+  "paper": "https://arxiv.org/html/2608.13573v2",
+  "repository_commit": "dad9a641e0c8ae54b1e9704a1e9a254063b02fb1",
+  "dataset_revision": "85722e694bf7bb8a5a5ccdf70424fa5998372467",
+  "license": "CC-BY-4.0",
+  "dataset_card": {
+    "file": "DATASET-CARD.md",
+    "source_url": "https://huggingface.co/datasets/harvardMadsys/chutes_metadata/raw/85722e694bf7bb8a5a5ccdf70424fa5998372467/README.md",
+    "sha256": "5aad7f8cd026534d9a792d1ef649a69b0d7be0234fbc0fdb96cca26f36a58cd7"
+  },
+  "conversion": "CSV copies of the upstream cached Parquet tables; column names and values retained. No new aggregation or calendar/timezone conversion.",
+  "files": [
+    {
+      "file": "chutes-hour_of_week_requests.csv",
+      "rows": 168,
+      "bytes": 2295,
+      "sha256": "5f29a09161e40c05da33ea65ee61086d91b63f67b9d774de522d779bf12973bd",
+      "source_url": "https://raw.githubusercontent.com/HarvardMadSys/chutes_workload/dad9a641e0c8ae54b1e9704a1e9a254063b02fb1/data/paper/cache/hour_of_week_requests.parquet",
+      "source_sha256": "f33e8d4de0e62c95def486a96f6514a0580f47ad58ab020692cb727e2da842ea",
+      "source_bytes": 3940
+    },
+    {
+      "file": "chutes-daily_requests.csv",
+      "rows": 367,
+      "bytes": 10608,
+      "sha256": "e14904fc9e4ce067c63a3d64209ddf80367b47317d3eabe69e6e4b30047b85c8",
+      "source_url": "https://raw.githubusercontent.com/HarvardMadSys/chutes_workload/dad9a641e0c8ae54b1e9704a1e9a254063b02fb1/data/paper/cache/daily_requests.parquet",
+      "source_sha256": "a2e73c428bd986ced90282d6c8ca53dc7f596196774a1b04badb4fb681c4d720",
+      "source_bytes": 5552
+    },
+    {
+      "file": "chutes-daily_tokens.csv",
+      "rows": 367,
+      "bytes": 12737,
+      "sha256": "3f4167c4e8859108c867020bf251c25e7764dc4cb3fe6e7cf45354463dcad3f2",
+      "source_url": "https://raw.githubusercontent.com/HarvardMadSys/chutes_workload/dad9a641e0c8ae54b1e9704a1e9a254063b02fb1/data/paper/cache/daily_tokens.parquet",
+      "source_sha256": "f263a2e4522a171e41a33e3b142bc79461eb2c0179f5ce5512c98fb8bb2d616f",
+      "source_bytes": 6095
+    }
+  ]
+}
