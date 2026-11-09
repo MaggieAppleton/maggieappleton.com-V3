@@ -1,5 +1,5 @@
 ---
-title: "Harmonising Agent Time and Human Time"
+title: "Harmonising Agent Time with Human Time"
 description: "How we can shape agent architectures and interfaces around the daily rhythms, physical limits, and precious attention of humans"
 startDate: "2026-11-04"
 updated: "2026-11-04"
@@ -33,9 +33,25 @@ A significant chunk of this stress and discomfort comes from living inside a his
   width={500}
 />
 
-But there is a core piece of it unrelated to the unrelenting pace of novel developments, and instead about what our current agentic systems know about us, the humans, supposedly at their helm, steering their work.
+But there is a deeper problem independent of the unrelenting pace of novel developments. Even if the model releases stopped tomorrow, the way we currently do agentic work would still be misaligned with the human pace of life. Our agentic systems know very little about the schedules, limitations, and needs of the humans supposedly at their helm, steering their work. That misalignment shows up in how our systems coordinate work, allocate resources, and request our attention.
 
-More specifically, what they _don't_ currently know about our schedules, limitations, and needs. [And how their providers choose to dole out dole out token budgets]
+## How the tools set the pace
+
+At the moment, you get an agent to do something, it goes off working, and you then need to context-switch to your other agent tab or your other seven agent tabs, check if that agent's stuck, load up context on that problem, unstick it, get it to keep working, and then do it for the next one. Each thread has its own problem to hold in your head and its own next question for you to answer.
+
+So you are constantly context-switching between different problems. It would obviously be much better if we could just stay focused on one problem at a time.
+
+But the frontier agents we work with every day need time to research, do work, make prototypes, and come back to us with answers.
+
+Current agent interfaces behave as if every prompt needs an immediate response and every moment is interchangeable. The tyranny of the [chat interface](lm-sketchbook) frames the interaction as a live back-and-forth conversation.
+
+Of course we humans can stop replying at any point, or leave 12 hours between responses, but the interface _wants_ to be interactive and real time. It is prompting you: _please respond now, it is your turn_.
+
+And our agentic  providers choose to structure and dole out token budgets in ways that encourage us to ignore those needs: squeezing as much work as possible into five-hour windows, staying up to use the last of a weekly allowance, and getting the agents running again as soon as the budget resets. We end up organising our working lives around arbitrary time containers designed to manage inference demand, with little regard for whether we're able to do good work in that time.
+
+[visual: A scroll-driven working session showing how the current tools set the pace. Start with one agent thread working on a problem; as it takes time to investigate, open another thread, then another, until five threads each have a question waiting for the human. Follow the human's attention as they reload each problem's context, answer, and switch again. Show the chat interface offering the next turn while a token window counts down towards its reset. Make the relationship between parallel work, repeated requests for attention, and pressure to keep working legible. Use the essay's shared paper/ink art direction; keep timing schematic rather than presenting invented measurements.]
+
+## Human time and agent time
 
 Human attention, energy, intelligence, and emotional states are not linear and constant. When I sit down to work each Monday morning, fresh from a night of deep sleep,<Footnote idName={1}>This is a lie because I have a toddler but in a theoretical world, I imagine I could sit down at a desk fresh from eight hours of solid rest. Maybe some of us really do get to do this. I don't remember anymore.</Footnote> high on my first cup of caffiene, unburdened by last week's emotional dread or bug-bashing frustration, I am at my peak. I can make better judgement calls and come up with more creative solutions than I'll be able to at 5pm.
 
@@ -51,6 +67,8 @@ Agents know nothing about this schedule or these needs. They are always awake an
 
 In short, **they live in a completely different temporal world.** One that we have failed to design around the needs of humans. Our timelines are simply misaligned.
 
+The useful thing about agents being able to work while we are away is that we can be away. We need to design the working relationship around that possibility.
+
 ## Aligning Agents to Human Time
 
 So what would it take to fix this misalignment?
@@ -61,23 +79,28 @@ Agents certainly already “know” about our typical human schedules and daily 
 
 When I say we should design around it, I mean we should give agents and their harnesses an understanding of human presence and absence that controls which mode they work in.
 
-This can boil down to some simple questions: Is the human here or are they not? How long has the human been here, without a break? Do we expect them to leave soon or return soon?  These are simple, binary gates that can route agents into different kinds of work and change what they show in the human's interface.
+Being at the computer doesn't necessarily mean being available to the agents. We might be concentrating on another problem or talking to our coworkers.
 
-While the human is present, the agent should be in a tight loop with them: problem solving and rapid prototyping their way through the stacks of hard questions. The human also needs to spend some of their time reviewing completed agent work to make sure it aligns with what they intended. As well as communicating and collaborating with other humans.
+This can boil down to some simple questions: Is the human here or are they not? How long has the human been here, without a break? Do we expect them to leave soon or return soon?  These questions can route agents into different kinds of work and change what they show in the human's interface.
 
 If the human is here, we should treat their attention as precious, because it is. Use that time for judgement: expressing desires and preferences, defining success, planning and problem-solving, thinking together, building and comparing prototypes, coordinating with other humans, considering trade-offs, and reviewing interfaces, artefacts, and insights. The agents should focus on helping the human make the important, consequential decisions that only they can make. Strategic decisions, complex decisions, high-risk decisions, and creative vision decisions.
-
 
 The agents should have been preparing for this while the human was away: sourcing problems from customer support, security, and a fleet of always-on review agents, triaging problems, researching problems, considering possible solutions to those problems, and designing bespoke ways to present the problems to the human to give them all the context they need.
 
 As soon as the human steps away, either for a short break or to enjoy a relaxing evening, the agents should dramatically shift their approach. Now it is time to build. Now it is time to rigorously implement the work, test it, review it six ways to Sunday, merge it, test it again, and write clear, concise reports on what they did and how they did it. Running slower or more thorough processes is completely fine, even preferable.
 
-
 It is also time to prepare for the human's return: do we have decisions ready for them to make? What can we proactively investigate? Do we have high-level reports for them to review? 
 
 The human should return to useful artefacts and the next decisions, rather than spend their time watching implementation or prompt an empty chat back into motion.
 
-#### A daily rhythm for human-agent work
+### Working sessions
+
+- Offload as much work as possible to asynchronous agents proactively doing work for you ahead of time, before you arrive at the computer.
+- You could answer a bunch of decisions related to the same problem while you're at the computer.
+- Have a working session where you load the context you need, review everything the agents worked on while you were away, and examine prototypes and problem statements they developed.
+- That way we can help manage human attention and reduce context switching.
+
+### A daily rhythm for human-agent work
 
 Agent switches modes between them and begins to learn your rhythms. Can see your calendar; see meetings, flights, travel, deadlines that may deviate from the standard schedule.
 
@@ -88,89 +111,68 @@ Agent switches modes between them and begins to learn your rhythms. Can see your
 
 [visual: A shared 24-hour work surface combining human-on time, off-time, and the daily hand-off loop. Align an uneven human attention/day track with a continuous agent runtime track. Highlight short overlap windows for thought partnership, prototypes, and judgement; move heavier implementation and research into breaks and sleep. Show morning review, daytime collaboration, evening hand-off, and artefacts accumulating overnight for the next morning. Use small domestic details and artefact marks in the shared paper/ink style. Keep the morning-return product interface for a separate speculative UI design task.]
 
+### Different models for different moments
 
+Fast, responsive models are more valuable while the human is present and deciding; there will obviously still need to be some back-and-forth. Cheaper, slower models make sense overnight when no immediate response is needed.
+
+How much of this changes if models become much, much faster?
+
+- **Theory one: models become much, much faster.** Ultra-fast models can work quickly so you can stay in the flow, but they are extremely expensive. In that future, everything gets so cheap that you could use fast frontier models all day and stay in flow.
+- **Theory two: that doesn't happen.** We should also prepare for a future where model costs stay stable or only drop a bit, and ultra-fast still isn't cheap enough for day-long use.
+  - There will still be financial benefit to using slower, cheaper models (especially if you run them privately).
+- Part of this is about getting agents to work when you are not in a fast loop with them.
+
+- Systems could change model, effort, tool access, and review depth according to human presence, deadline, cost preference, reversibility or consequence, and whether the next step needs human judgement.
+
+[visual: Follow one task as it changes modes through time. Begin with fast interactive problem-framing and prototype comparison; carry the same task through an evening hand-off into slower independent implementation and deeper review, then back to human judgement. Use a continuous task path with distinct phases, a deadline marker, and changes in model/effort/tool access/review depth. Make presence, cost, consequence, and the need for judgement visible as routing factors, without inventing exact prices or speeds. Shared paper/ink style; terracotta highlights the moments requiring human attention.]
 
 ## Interfaces for Harmonised Time
 
 Let's get specific about what this looks like on a screen.
 
-Current agent interfaces behave as if every prompt needs an immediate response and every moment is interchangeable. The tyranny of the [chat interface](lm-sketchbook) frames the interaction as a live back-and-forth conversation.
+### Returning to the work
 
-[visual: play this section out as a back and forth chat interface]
-
-Of course we humans can stop replying at any point, or leave 12 hours between responses, but the interface _wants_ to be interactive and real time. It is prompting you: _please respond now, it is your turn_. This is a poor fit for reviewing lots of asynchronous agent activity, or managing multiple agents, as people exploring the new rise of [software factories]() are learning.<Footnote idName={2}>Or as my colleage [Don]() prefers to call them: software farm</Footnote> They are turning away from chat and towards data vis and dashboards [citation: are they doing that?].
-
-[Software factories: companies?]
+- Prepare a morning return package: what changed; artefacts/interfaces to inspect first; decisions requiring judgement; surprises, uncertainties, and failed paths; a recommended next move.
 
 I don't prompt the agents, the agents prompt me
 
+The human's main interface gives them two modes: decide and review
 
-## Interface and product proposals
+- Review completed work: summary of what automated work has been done (firehose)
+- Make decisions: review bespoke interfaces designed to help them make decisions
 
-- Show whether the system thinks the human is in on-time or off-time, with an easy override. Let people set deadlines and cost preferences rather than only choose a model.
-- Make hand-offs explicit: what the agent will do, avoid, and bring back.
-- Prepare a morning return package: what changed; artefacts/interfaces to inspect first; decisions requiring judgement; surprises, uncertainties, and failed paths; a recommended next move.
+We need balance: we can bring problems to the models to explore, but the models also need us to review their work, think through it, and make decisions.
+
+- Decision-making / thinking interfaces and reviewing agent work might be the same system.
+- How are other humans (teammates) involved with me in the system?
+
+### Choosing what to work on
+
+- Show whether the system thinks the human is in on-time or off-time, with an easy override.
 - Offer attention-based modes without wellness metrics, mood scores, or gamification. A calm opening could ask whether to think hard, explore, review, do lighter administration, or set up independent work. Show fewer consequential questions in light-work mode, comparison tools in review mode, and prototypes in exploration mode; use warm, spare design and human language.
+- Agents should adjust interface, effort, skills, focus, models, and behaviour around the human's mood, energy, enthusiasm, location, and activity. Current interfaces rarely express these different modes.
+- Humans can still decide what they want to work on, this is not a fully agent-directed interface. Give them routes into different tasks: the review screen, the chat to coworkers screen, the what's happening in my company screen, the decision making screen, hard decisions, easy decisions.
+- Session length, time of day, interaction pace, and chosen work could offer context, but the agent should infer carefully without pretending to diagnose someone's internal state.
+
+### Stopping and handing off
+
+- Make hand-offs explicit: what the agent will do, avoid, and bring back.
 - Track active collaboration time to offer stopping points. Preserve open questions, reasoning, references, and unfinished work so resuming after sleep or a weekend feels natural.
-
-
-## Proactive agent time management
 
 If I can be so bold as to suggest we go beyond this simple binary of human-on / human-off time, I think we can make agents active partners in protecting our time and energy balance. They can notice if I've been at the computer for five hours straight, making difficult decisions, and suggest a break, or direct me towards lighter work.
 
 They can drive towards useful stopping points and create natural lulls. If it's getting late into the evening, they can prompt me to braindump my working context and schedule it to come back to me in the morning. Or simply tell me that I've made enough decisions for today. My pile is empty. There is no more to do.
 
 I can hear the 996 grind boys of SF rolling their eyes at this kind of paternalistic design. I have not drunk enough caffeinated kool-aid to understand the benefits of their lifestyle. I promise we will not enforce it law (although I am a citizen of a country that limits trading hours on Sunday to protect everyone's rest time, so just know we've not above doing it)
-- Classifiers can tell when we're getting emotional or frustrated and change their tone, suggest another task, or guide us towards a break.
+
+- Could classifiers tell when we're getting emotional or frustrated and change their tone, suggest another task, or guide us towards a break?
 - Designing for our best thinking means accounting for several scales of human time: attention and energy across hours; physical and social rhythms across a 24-hour day; weekdays and weekends; commitments, deadlines, rest, and recovery across days, weeks, and months.
 
+### A possible architecture
 
+Chat is a poor fit for reviewing lots of asynchronous agent activity, or managing multiple agents, as people exploring the new rise of [software factories]() are learning.<Footnote idName={2}>Or as my colleage [Don]() prefers to call them: software farm</Footnote> They are turning away from chat and towards data vis and dashboards [citation: are they doing that?].
 
-
-## Human energy as interface context
-
-- Agents should adjust interface, effort, skills, focus, models, and behaviour around the human's mood, energy, enthusiasm, location, and activity. Current interfaces rarely express these different modes.
-- Humans can still decide what they want to work on, this is not a fully agent-directed interface. Give them routes into different tasks: the review screen, the chat to coworkers screen, the what's happening in my company screen, the decision making screen, hard decisions, easy decisions. Ask what kind of work feels possible now: hard thinking and consequential decisions; generative exploration and prototyping; reviewing prepared work; lighter administration; or setting up independent agent work.
-- Session length, time of day, interaction pace, and chosen work could offer context, but the agent should infer carefully without pretending to diagnose someone's internal state.
-
-## Global rhythms of inference demand
-
-At a recent conference, I had a conversation with someone who manages inference demand within Microsoft Foundry. [What is foundry? how much of the world's compute do they manage?]
-
-They of course said it's hard to manage demand during peak hours, generally when the U.S. West Coast wakes up and joins all of Europe and the rest of America in hammering the agent servers.
-
-But they also have the inverse problem: there is _tons_ of available inference overnight and on weekends that no one is using. All these valuable chips lie around fallow while most of the agent-driving humans sleep. Of course there is some amount of demand “following the sun” with Asia and the Pacific online while America and Europe sleep. But they still have more capacity than they know what to do with during slower hours and on weekends.
-
-\[visual: Conceptual inference demand following the sun. Unwrap the Earth into a horizontal band of time zones; a warm daylight wash moves across regional office and data-centre clusters. Show overlapping local working-hour peaks rather than one global wave, with sleeping homes and small marks for deferred jobs in quieter windows. Use the shared restrained palette, with dusty blue night and cream daylight. Label this as a conceptual request/workload pattern, not measured power, spare capacity, or pricing.]
-
-So they're looking for ways to incentivise off-peak usage. \[Claude recently ran a promotion offering more capacity on weekends to incentivise off-peak use – face check, get a screenshot]
-
-This is a lot like load balancing the electricity grid: overnight energy is cheaper, when few people are using it, and prices peak in the early morning and evenings when everyone is home with the lights on and running their washing machine.
-
-I'm sure you can see where I'm headed with this: this is a symbiotic problem. Human rest periods align with lower-demand periods, making nights and weekends useful for asynchronous runs. If we can shift the vast majority of token-expensive, intensive agent work to off peak times, we spread the load.
-
-At the moment, the work runs immediately after the prompt. But you do not always need the work immediately. You might not even need it the next day. Let's say it's Thursday and you don't need a result within the next 96 hours, because you are taking a long weekend. That is a huge execution window to work with.
-
-## Scheduling agent work around deadlines
-
-- Work shouldn't always run immediately after a prompt. Let someone say they need a result within two days or a week, then schedule it during lower demand: a load-balancing problem.
-- The electrical grid offers a parallel: electricity tends to be cheaper overnight or off-peak. Could inference be cheaper too? Perhaps a job could cost two or three times less if run at 2 a.m. on Sunday. This is a possibility to investigate, not an established price relationship.
-- Product choices: **run now** for a fast response at the current price; **run tonight** to finish by morning using spare capacity where available; **run by a deadline** at any point before a chosen day or hour; **run when cheapest** within an acceptable window.
-- Deadlines and cost preferences become part of the prompt and model routing, rather than external project-management details.
-
-[visual: A measured week of inference workload with deferred jobs arranged around it. Plot sourced request or token volume across weekdays, nights, and weekends, then overlay queued jobs with deadline markers to explain flexible scheduling. Keep the rough sketch schematic and data-free; add actual data, axes, metric, timezone, source, and caveats in SVG/HTML. Earlier research identified Chutes production traces and SageServe as leads to verify. Show lower workload rather than assumed unused server capacity; omit a price curve unless separately supported. Use the shared graphite/ink style and terracotta for deferred jobs.]
-
-## Different models for different moments
-
-- Fast, responsive models are more valuable while the human is present and deciding; cheaper, slower models make sense overnight when no immediate response is needed.
-- Daytime collaboration supplies the problem, constraints, references, and success criteria so final implementation can happen independently.
-- Systems could change model, effort, tool access, and review depth according to human presence, deadline, cost preference, reversibility or consequence, and whether the next step needs human judgement.
-
-[visual: Follow one task as it changes modes through time. Begin with fast interactive problem-framing and prototype comparison; carry the same task through an evening hand-off into slower independent implementation and deeper review, then back to human judgement. Use a continuous task path with distinct phases, a deadline marker, and changes in model/effort/tool access/review depth. Make presence, cost, consequence, and the need for judgement visible as routing factors, without inventing exact prices or speeds. Shared paper/ink style; terracotta highlights the moments requiring human attention.]
-
-
-
-# Poential architecture model:
+[Software factories: companies?]
 
 (very agentic workflows coded)
 
@@ -188,52 +190,41 @@ At the moment, the work runs immediately after the prompt. But you do not always
 - Scouts feed non-automatable decisions into the main orchestrator who prioritises issues and hands off to a team of decision designers
 - Decision designers prep the decisions for humans: research, consider possible solutions, prep evidence for each solution, prep visualisations and examples
 
-Humans main interface gives them two modes: decide and review
-- Review completed work: summary of what automated work has been done (firehose)
-- Make decisions: review bespoke interfaces designed to help them make decisions
+## Scheduling agent work around deadlines
 
-## Staying in flow and not losing context
+Human schedules are only one part of this. Providers also have inference demand to manage. But giving people arbitrary windows to use their tokens is not the only way to distribute agent work over time.
 
-- A lot of this is about trying to keep humans in flow and not lose context.
-- At the moment: you get an agent to do something, it goes off working, and you then need to context-switch to your other agent tab or your other seven agent tabs, check if that agent's stuck, load up context on that problem, unstick it, get it to keep working, and then do it for the next one.
-- So you are constantly context-switching between different problems. It would obviously be much better if we could just stay focused on one problem at a time.
-- But the frontier agents we work with every day need time to research, do work, make prototypes, and come back to us with answers.
+At a recent conference, I had a conversation with someone who manages inference demand within Microsoft Foundry. [What is foundry? how much of the world's compute do they manage?]
 
-### Two theories of how this gets solved
+They of course said it's hard to manage demand during peak hours, generally when the U.S. West Coast wakes up and joins all of Europe and the rest of America in hammering the agent servers.
 
-- **Theory one: models become much, much faster.** Ultra-fast models can work quickly so you can stay in the flow, but they are extremely expensive. In that future, everything gets so cheap that you could use fast frontier models all day and stay in flow.
-- **Theory two: that doesn't happen.** We should also prepare for a future where model costs stay stable or only drop a bit, and ultra-fast still isn't cheap enough for day-long use.
-  - There will still be financial benefit to using slower, cheaper models (especially if you run them privately).
-- Part of this is about getting agents to work when you are not in a fast loop with them.
+But they also have the inverse problem: there is _tons_ of available inference overnight and on weekends that no one is using. All these valuable chips lie around fallow while most of the agent-driving humans sleep. Of course there is some amount of demand “following the sun” with Asia and the Pacific online while America and Europe sleep. But they still have more capacity than they know what to do with during slower hours and on weekends.
 
-### Offload ahead of time, stay in flow when present
+\[visual: Conceptual inference demand following the sun. Unwrap the Earth into a horizontal band of time zones; a warm daylight wash moves across regional office and data-centre clusters. Show overlapping local working-hour peaks rather than one global wave, with sleeping homes and small marks for deferred jobs in quieter windows. Use the shared restrained palette, with dusty blue night and cream daylight. Label this as a conceptual request/workload pattern, not measured power, spare capacity, or pricing.]
 
-- Offload as much work as possible to asynchronous agents proactively doing work for you ahead of time, before you arrive at the computer.
-- Set up systems and interfaces so that when you're at the computer you can stay in flow: making decisions, analysing prototypes, understanding trade-offs, and doing research.
-- Design both the agent architectures and the interfaces so that when you're away the agents can do implementation work, proactive research, and prototyping, then present that work to you when you are at the computer.
-- That way we can help manage human attention and reduce context switching.
+So they're looking for ways to incentivise off-peak usage. \[Claude recently ran a promotion offering more capacity on weekends to incentivise off-peak use – face check, get a screenshot]
 
-### Working sessions
+This is a lot like load balancing the electricity grid: overnight energy is cheaper, when few people are using it, and prices peak in the early morning and evenings when everyone is home with the lights on and running their washing machine.
 
-- You could answer a bunch of decisions related to the same problem while you're at the computer.
-- Have a working session where you load the context you need, review everything the agents worked on while you were away, and examine prototypes and problem statements they developed.
-- There will obviously need to be a human in the loop with some back-and-forth; maybe we use the expensive ultra-fast models for that real-time exchange.
-- When we're away, agents can switch to slower, cheaper models but do enough work so that when we come back we have useful things to review.
+I'm sure you can see where I'm headed with this: this is a symbiotic problem. Human rest periods align with lower-demand periods, making nights and weekends useful for asynchronous runs. If we can shift the vast majority of token-expensive, intensive agent work to off peak times, we spread the load.
 
-### Models should prompt us to think
+At the moment, the work runs immediately after the prompt. But you do not always need the work immediately. You might not even need it the next day. Let's say it's Thursday and you don't need a result within the next 96 hours, because you are taking a long weekend. That is a huge execution window to work with.
 
-- We need balance: we can bring problems to the models to explore, but the models also need us to review their work, think through it, and make decisions.
-- Decision-making / thinking interfaces and reviewing agent work might be the same system.
-- How are other humans (teammates) involved with me in the system?
+- Could deferred inference be cheaper too? Perhaps a job could cost two or three times less if run at 2 a.m. on Sunday. This is a possibility to investigate, not an established price relationship.
+- Product choices: **run now** for a fast response at the current price; **run tonight** to finish by morning using spare capacity where available; **run by a deadline** at any point before a chosen day or hour; **run when cheapest** within an acceptable window.
+- Let people set deadlines and cost preferences rather than only choose a model. Deadlines and cost preferences become part of the prompt and model routing, rather than external project-management details.
 
-## Things I don't have a place for
+[visual: A measured week of inference workload with deferred jobs arranged around it. Plot sourced request or token volume across weekdays, nights, and weekends, then overlay queued jobs with deadline markers to explain flexible scheduling. Keep the rough sketch schematic and data-free; add actual data, axes, metric, timezone, source, and caveats in SVG/HTML. Earlier research identified Chutes production traces and SageServe as leads to verify. Show lower workload rather than assumed unused server capacity; omit a price curve unless separately supported. Use the shared graphite/ink style and terracotta for deferred jobs.]
+
+## Being able to be away
 
 What I'm presenting is a more palatable alternative to the always-at-hand vision of agents that's currently emerging. Agents working in the cloud, directable from your phone. You can talk to them anytime, anywhere. While you're playing with your kid. While you're eating dinner. While you're having coffee with a friend. They never sleep. You can text them from bed. From the toilet. They will ping you as soon as they need you, anytime, anywhere.
 
+Continuous availability does not require continuous interaction.
 
 ## Research threads
-
 
 - What do public data and cloud providers reveal about inference demand across hours, regions, weekdays, and weekends? How do enterprise and consumer curves differ?
 - Does off-peak inference actually cost less, or is the grid parallel too simple? What infrastructure, batching, latency, and model-routing constraints affect deferred jobs?
 - How can agents infer available attention without becoming invasive, paternalistic, or confidently wrong? When is a rest suggestion useful versus annoying?
+- How do we prioritise and group requests for human judgement so overnight agent work doesn't become an overwhelming morning queue of decisions?
