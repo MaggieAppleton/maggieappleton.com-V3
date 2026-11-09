@@ -1,0 +1,472 @@
+---
+import EvidenceCard from "./EvidenceCard.astro";
+import { sources } from "./sources.js";
+
+// Three loose stacks on desktop. Earlier cards in a stack sit above later ones
+// so overlaps cover the top of an image, never a footer or source link.
+const columns = [1, 2, 3].map((col) => sources.filter((s) => s.col === col));
+---
+
+<section id="evidence-pile" class="ep-pile" data-evidence-pile aria-label="Developers describing burnout from agentic coding">
+	<div class="ep-stage">
+		{
+			columns.map((cards, c) => (
+				<div class={`ep-col ep-col--${c + 1}`}>
+					{cards.map((source, i) => (
+						<EvidenceCard source={source} z={cards.length - i} />
+					))}
+				</div>
+			))
+		}
+	</div>
+
+	<dialog class="ep-dialog">
+		<div class="ep-panel" tabindex="-1">
+			<div class="ep-panel-content"></div>
+			<button class="ep-close" type="button" aria-label="Close">
+				<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"
+					><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
+					></path></svg
+				>
+			</button>
+		</div>
+	</dialog>
+</section>
+
+<script>
+	import { initEvidencePiles } from "./evidence-pile.js";
+
+	let cleanup = () => {};
+	const start = () => {
+		cleanup();
+		cleanup = initEvidencePiles();
+	};
+	const stop = () => {
+		cleanup();
+		cleanup = () => {};
+	};
+
+	start();
+	// The site uses native cross-document view transitions; these keep the
+	// controller correct if Astro's client router is ever switched on.
+	document.addEventListener("astro:page-load", start);
+	document.addEventListener("astro:before-swap", stop);
+	window.addEventListener("pagehide", stop);
+	window.addEventListener("pageshow", (e) => e.persisted && start());
+</script>
+
+<style is:global>
+	.ep-pile {
+		/* Source screenshots and their surrounding paper share one white surface. */
+		--ep-paper: #fff;
+		--ep-ink: #353534;
+		--ep-muted: #73706d;
+		--ep-hairline: rgb(0 0 0 / 0.07);
+		--ep-divider: rgb(0 0 0 / 0.12);
+		--ep-blog-inset: 20px;
+		/* Agent Kit: fractional shadow rings supply the edge once, without a border. */
+		--ep-edge: 0 0 0 0.5px var(--ep-hairline);
+		--ep-shadow: var(--ep-edge), 0 1px 2px -1px rgb(0 0 0 / 0.10), 0 2px 4px rgb(0 0 0 / 0.08);
+		--ep-shadow-lift: var(--ep-edge), 0 4px 8px -2px rgb(0 0 0 / 0.12), 0 12px 20px -4px rgb(0 0 0 / 0.12);
+		--ep-shadow-panel: var(--ep-edge), 0 12px 28px -10px rgb(0 0 0 / 0.16), 0 1px 2px rgb(0 0 0 / 0.05);
+		--ep-rot-scale: 1;
+		--ep-x-scale: 1;
+		--ep-y-scale: 1;
+		--ep-card-width: 450px;
+
+		grid-column: 1 / -1 !important;
+		width: 100%;
+		margin: var(--space-m) 0 var(--space-xl);
+		padding: var(--space-m) 0 var(--space-l);
+		overflow-x: clip;
+	}
+
+	.ep-pile .ep-stage {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		column-gap: 14px;
+		align-items: start;
+		max-width: calc(3 * var(--ep-card-width) + 28px + 32px);
+		margin: 0 auto;
+		padding: 0 16px;
+	}
+
+	.ep-pile .ep-col {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+
+	/* Card ---------------------------------------------------------------- */
+
+	.ep-pile .ep-card {
+		position: relative;
+		z-index: var(--z);
+		width: var(--w);
+		max-width: var(--ep-card-width);
+		margin: calc(var(--y) * var(--ep-y-scale) * 1px) 0 0;
+		translate: calc(var(--x) * var(--ep-x-scale) * 1px) calc(var(--enter-y, 0px) + var(--lift, 0px));
+		rotate: calc(var(--r) * var(--ep-rot-scale) * 1deg + var(--enter-r, 0deg));
+		background: var(--ep-paper);
+		border: 0;
+		border-radius: var(--border-radius-lg);
+		box-shadow: var(--ep-shadow);
+		transition:
+			translate var(--dur-base) var(--ease-out),
+			box-shadow var(--dur-base) var(--ease-out);
+	}
+
+	.ep-pile .ep-card:hover,
+	.ep-pile .ep-card:focus-within {
+		z-index: 20;
+		--lift: -4px;
+		box-shadow: var(--ep-shadow-lift);
+	}
+
+	.ep-pile .ep-card.is-lifted {
+		opacity: 0;
+		transition: none;
+	}
+
+	/* Scroll entry: only armed by the controller, so cards stay visible without JS. */
+	.ep-pile.is-armed .ep-card.is-pending {
+		opacity: 0;
+		--enter-y: 96px;
+		--enter-r: 3deg;
+	}
+
+	.ep-pile .ep-card.is-entering {
+		transition:
+			opacity 500ms var(--ease-out) var(--delay, 0ms),
+			translate 760ms var(--ease-out) var(--delay, 0ms),
+			rotate 760ms var(--ease-out) var(--delay, 0ms);
+	}
+
+	/* The whole card is one button underneath; only the source link sits above it. */
+	.ep-pile .ep-open {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: inherit;
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.ep-pile .ep-body {
+		position: relative;
+		z-index: 2;
+		pointer-events: none;
+	}
+
+	.ep-pile .ep-source {
+		pointer-events: auto;
+	}
+
+	/* Card contents (shared by the card and its expanded clone) ----------- */
+
+	.ep-pile .ep-shot {
+		padding: 8px;
+	}
+
+	.ep-pile .ep-shot img,
+	.ep-pile .ep-cover img {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin: 0;
+		box-shadow: var(--ep-edge);
+	}
+
+	.ep-pile .ep-shot img {
+		border-radius: var(--border-radius-base);
+		/* Tweet screenshots share the paper surface; the footer supplies the divider. */
+		box-shadow: none;
+	}
+
+	.ep-pile .ep-cover {
+		padding: var(--ep-blog-inset) var(--ep-blog-inset) 0;
+	}
+
+	.ep-pile .ep-cover img {
+		border-radius: var(--border-radius-base);
+	}
+
+	.ep-pile .ep-text {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: var(--ep-blog-inset);
+	}
+
+	.ep-pile .ep-card--text .ep-text {
+		padding-top: 22px;
+	}
+
+	.ep-pile .ep-site,
+	.ep-pile .ep-foot {
+		font-family: var(--font-sans);
+		font-size: var(--font-size-2xs);
+		line-height: var(--leading-snug);
+	}
+
+	.ep-pile .ep-site {
+		margin: 0;
+		color: var(--ep-muted);
+	}
+
+	/* Doubled class beats ProseWrapper's scoped h3 rule (class + attribute). */
+	.ep-pile.ep-pile .ep-title {
+		margin: 0;
+		font-family: var(--font-sans);
+		font-size: var(--font-size-sm);
+		font-weight: 700;
+		line-height: var(--leading-snug);
+		color: var(--ep-ink);
+		text-wrap: balance;
+	}
+
+	.ep-pile .ep-quote {
+		margin: 2px 0 0;
+		font-family: var(--font-sans);
+		font-size: var(--font-size-2xs);
+		font-style: normal;
+		font-weight: 400;
+		line-height: var(--leading-base);
+		color: var(--ep-ink);
+		text-wrap: pretty;
+	}
+
+	.ep-pile .ep-foot {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 14px 20px;
+		/* Paint inside the footer so the screenshot above cannot cover the divider. */
+		box-shadow: inset 0 0.5px 0 var(--ep-divider);
+	}
+
+	.ep-pile .ep-who {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 8px;
+		min-width: 0;
+	}
+
+	.ep-pile .ep-name {
+		font-weight: 700;
+		color: var(--ep-ink);
+		white-space: nowrap;
+	}
+
+	.ep-pile .ep-meta {
+		display: contents;
+		color: var(--ep-muted);
+	}
+
+	.ep-pile .ep-meta > * {
+		white-space: nowrap;
+	}
+
+	.ep-pile .ep-source {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 4px 6px;
+		margin: -4px -6px;
+		border-radius: var(--border-radius-sm);
+		flex-shrink: 0;
+		color: var(--color-medium-sea-blue);
+		text-decoration: none;
+		white-space: nowrap;
+		transition: color var(--dur-quick) var(--ease-hover);
+	}
+
+	.ep-pile .ep-source:hover {
+		color: var(--color-dark-sea-blue);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	/* Expanded dialog ----------------------------------------------------- */
+
+	.ep-pile .ep-dialog {
+		position: fixed;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		padding: 24px;
+		border: 0;
+		background: transparent;
+		overflow: hidden;
+	}
+
+	.ep-pile .ep-dialog[open] {
+		display: grid;
+		place-items: center;
+	}
+
+	.ep-pile .ep-dialog::backdrop {
+		background: rgb(246 245 241 / 0.88);
+		background: color-mix(in srgb, var(--color-cream) 88%, transparent);
+	}
+
+	.ep-pile .ep-panel {
+		position: relative;
+		width: min(720px, 100%);
+		max-height: calc(100dvh - 48px);
+		overflow: auto;
+		overscroll-behavior: contain;
+		background: var(--ep-paper);
+		border: 0;
+		border-radius: var(--border-radius-lg);
+		box-shadow: var(--ep-shadow-panel);
+		outline: none;
+		scrollbar-width: thin;
+	}
+
+	.ep-pile .ep-panel[data-kind="tweet"] {
+		/* Final width is known before the cloned image has loaded. */
+		width: min(640px, 100%, calc((100dvh - 140px) * var(--ep-image-aspect)));
+		max-width: min(640px, 100%);
+	}
+
+	.ep-pile .ep-panel .ep-body {
+		pointer-events: auto;
+	}
+
+	.ep-pile .ep-panel .ep-shot img {
+		width: 100%;
+		max-width: 100%;
+		max-height: none;
+	}
+
+	.ep-pile .ep-panel .ep-text {
+		gap: 10px;
+	}
+
+	.ep-pile.ep-pile .ep-panel .ep-title {
+		font-size: var(--font-size-base);
+	}
+
+	.ep-pile .ep-panel .ep-quote {
+		font-size: var(--font-size-sm);
+	}
+
+	.ep-pile .ep-close {
+		position: absolute;
+		top: 14px;
+		right: 14px;
+		z-index: 3;
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: #000;
+		color: #fff;
+		cursor: pointer;
+		transition: background-color var(--dur-quick) var(--ease-hover);
+	}
+
+	.ep-pile .ep-close:hover {
+		background: var(--ep-ink);
+	}
+
+	/* Keep cards at reading size by dropping a column when three no longer fit. */
+
+	@media (max-width: 1439px) {
+		.ep-pile {
+			--ep-rot-scale: 0.6;
+			--ep-x-scale: 0.35;
+		}
+
+		.ep-pile .ep-stage {
+			display: block;
+			columns: 2;
+			column-gap: 14px;
+			max-width: calc(2 * var(--ep-card-width) + 14px + 32px);
+		}
+
+		.ep-pile .ep-col {
+			display: contents;
+		}
+
+		.ep-pile .ep-card {
+			display: block;
+			width: var(--w);
+			margin: 0 auto 28px;
+			break-inside: avoid;
+		}
+	}
+
+	@media (max-width: 760px) {
+		.ep-pile .ep-stage {
+			columns: 1;
+			max-width: calc(var(--ep-card-width) + 32px);
+		}
+	}
+
+	/* Phone: one column, barely tilted ------------------------------------ */
+
+	@media (max-width: 600px) {
+		.ep-pile {
+			--ep-rot-scale: 0.35;
+			--ep-x-scale: 0.15;
+		}
+
+		.ep-pile .ep-stage {
+			columns: 1;
+			padding: 0 4px;
+		}
+
+		.ep-pile .ep-card {
+			width: 94%;
+			margin-bottom: 20px;
+		}
+
+		/* Article heading captures stay uncropped so their original titles remain legible. */
+		.ep-pile .ep-card .ep-cover img {
+			aspect-ratio: auto;
+			object-fit: contain;
+		}
+
+		.ep-pile .ep-dialog {
+			padding: 16px;
+		}
+
+		.ep-pile .ep-panel {
+			max-height: calc(100dvh - 32px);
+		}
+
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ep-pile .ep-card,
+		.ep-pile .ep-source,
+		.ep-pile .ep-close {
+			transition: none;
+		}
+
+		.ep-pile .ep-card:hover,
+		.ep-pile .ep-card:focus-within {
+			--lift: 0px;
+		}
+	}
+
+	/* A full-width evidence section needs the same unobstructed reading space as a figure. */
+	.desktop-container.ep-obscured:not(:focus-within) {
+		visibility: hidden;
+	}
+</style>

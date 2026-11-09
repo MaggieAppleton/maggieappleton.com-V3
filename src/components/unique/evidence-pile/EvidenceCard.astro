@@ -1,0 +1,85 @@
+---
+import { Picture } from "astro:assets";
+
+const { source, z } = Astro.props;
+const {
+	kind,
+	image,
+	imageAlt,
+	title,
+	author,
+	handle,
+	site,
+	date,
+	dateLabel,
+	quote,
+	url,
+	rotate,
+	x,
+	y,
+	width,
+} = source;
+
+const isTweet = kind === "tweet";
+const label = isTweet ? `${author} on X` : `${title}, by ${author}`;
+const linkText = isTweet ? "View on X" : "Read";
+const linkLabel = isTweet ? `View ${author}’s post on X` : `Read ${title} on ${site}`;
+
+// Offer an expanded-view size without asking Astro to upscale the original.
+const widths = image
+	? [420, 800, 1200].filter((w) => w < image.width).concat(Math.min(image.width, 1400))
+	: [];
+const sizes = "(max-width: 600px) 92vw, 450px";
+---
+
+<article
+	class:list={["ep-card", `ep-card--${kind}`, { "ep-card--text": !isTweet && !image }]}
+	data-ep-card
+	data-kind={kind}
+	data-label={label}
+	style={`--r: ${rotate}; --x: ${x}; --y: ${y}; --w: ${width}%; --z: ${z};`}
+>
+	<button class="ep-open" type="button" aria-haspopup="dialog" aria-label={`Expand ${label}`}></button>
+	<div class="ep-body">
+		{
+			image && (
+				<div class={isTweet ? "ep-shot" : "ep-cover"}>
+					<Picture
+						src={image}
+						alt={imageAlt}
+						widths={widths}
+						sizes={sizes}
+						formats={["avif", "webp"]}
+						loading="lazy"
+						decoding="async"
+					/>
+				</div>
+			)
+		}
+		{
+			!isTweet && (
+				<div class="ep-text">
+					<p class="ep-site">{site}</p>
+					<h3 class="ep-title">{title}</h3>
+					{quote && <p class="ep-quote">“{quote}”</p>}
+				</div>
+			)
+		}
+		<footer class="ep-foot">
+			<span class="ep-who">
+				<span class="ep-name">{author}</span>
+				<span class="ep-meta">
+					{handle && <span>{handle}</span>}
+					<time datetime={date}>{dateLabel}</time>
+				</span>
+			</span>
+			<a class="ep-source" href={url} target="_blank" rel="noopener" aria-label={linkLabel}>
+				{linkText}
+				<svg aria-hidden="true" viewBox="0 0 16 16" width="1em" height="1em"
+					><path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
+					></path></svg
+				>
+			</a>
+		</footer>
+	</div>
+</article>
