@@ -11,6 +11,7 @@ toc: true
 ---
 
 import AssumedAudience from "../../components/mdx/AssumedAudience.astro";
+import AcademicReference from "../../components/mdx/AcademicReference.astro";
 import EvidencePile from "../../components/unique/evidence-pile/EvidencePile.astro";
 
 <AssumedAudience>People involved in making software – engineers, designers, product managers, and their kin – who heavily use agents in their daily work and feel unsettled by new new pace of production</AssumedAudience>
@@ -33,9 +34,9 @@ A significant chunk of this stress and discomfort comes from living inside a his
   width={500}
 />
 
-But there is a deeper problem independent of the unrelenting pace of novel developments. Even if the model releases stopped tomorrow, the way we currently do agentic work would still be misaligned with the human pace of life. Our agentic systems know very little about the schedules, limitations, and needs of the humans supposedly at their helm, steering their work. That misalignment shows up in how our systems coordinate work, allocate resources, and request our attention.
+But there is a deeper problem independent of the unrelenting pace of novel developments. Even if the model releases stopped tomorrow, the way we work with agents would still be terribly misaligned with the human pace of life. Our agentic systems know very little about the schedules, limitations, and needs of the humans supposedly at their helm, steering their work. That misalignment shows up in how our agents coordinate work, allocate resources, and request our attention.
 
-## How the tools set the pace
+## How Our Tools Set the Wrong Pace
 
 At the moment, you get an agent to do something, it goes off working, and you then need to context-switch to your other agent tab or your other seven agent tabs, check if that agent's stuck, load up context on that problem, unstick it, get it to keep working, and then do it for the next one. Each thread has its own problem to hold in your head and its own next question for you to answer.
 
@@ -47,11 +48,11 @@ Current agent interfaces behave as if every prompt needs an immediate response a
 
 Of course we humans can stop replying at any point, or leave 12 hours between responses, but the interface _wants_ to be interactive and real time. It is prompting you: _please respond now, it is your turn_.
 
-And our agentic  providers choose to structure and dole out token budgets in ways that encourage us to ignore those needs: squeezing as much work as possible into five-hour windows, staying up to use the last of a weekly allowance, and getting the agents running again as soon as the budget resets. We end up organising our working lives around arbitrary time containers designed to manage inference demand, with little regard for whether we're able to do good work in that time.
+And our agentic  providers choose to structure and dole out token budgets in ways that encourage us to ignore natural working constrains. squeezing as much work as possible into five-hour windows, staying up to use the last of a weekly allowance, and getting the agents running again as soon as the budget resets. We end up organising our working lives around arbitrary time containers designed to manage inference demand, with little regard for whether we're able to do good work in that time.
 
 [visual: A scroll-driven working session showing how the current tools set the pace. Start with one agent thread working on a problem; as it takes time to investigate, open another thread, then another, until five threads each have a question waiting for the human. Follow the human's attention as they reload each problem's context, answer, and switch again. Show the chat interface offering the next turn while a token window counts down towards its reset. Make the relationship between parallel work, repeated requests for attention, and pressure to keep working legible. Use the essay's shared paper/ink art direction; keep timing schematic rather than presenting invented measurements.]
 
-## Human time and agent time
+## The Pace of Human Lives
 
 Human attention, energy, intelligence, and emotional states are not linear and constant. When I sit down to work each Monday morning, fresh from a night of deep sleep,<Footnote idName={1}>This is a lie because I have a toddler but in a theoretical world, I imagine I could sit down at a desk fresh from eight hours of solid rest. Maybe some of us really do get to do this. I don't remember anymore.</Footnote> high on my first cup of caffiene, unburdened by last week's emotional dread or bug-bashing frustration, I am at my peak. I can make better judgement calls and come up with more creative solutions than I'll be able to at 5pm.
 
@@ -61,7 +62,21 @@ Over the course of my working day, my focus and energy ebbs and flows. I need to
 
 This is the kind of balance humans need in order to do quality work, day after day. We need rest and breaks and sleep and warm meals and long evenings hanging out with our families. This is the basic shape of a Good Human Life, not an inconvenience to route around or squeeze into fewer hours.
 
-[research: - What does science say about sustained attention, cognitive fatigue, rest, and decision quality across a working day, especially after hours of human-agent collaboration? What supports breaks every hour or few hours, and how does this vary by person and task? - Is 8/8/8 descriptively accurate, historically useful, or simply a memorable organising device?]
+\[Reasonable working hours were something labourers had to fight for. In nineteenth-century Britain, [textile workers campaigned for a ten-hour day](https://www.parliament.uk/about/living-heritage/transformingsociety/livinglearning/19thcentury/overview/laterfactoryleg/). The 1844 Factories Act still allowed women and young people to work twelve hours a day in textile mills. [Robert Owen was already calling for an eight-hour day in 1817, and Melbourne's stonemasons won it in 1856](https://www.nma.gov.au/defining-moments/resources/eight-hour-day). Their victory procession carried a banner spelling out the demand: eight hours labour, eight hours recreation, eight hours rest. A working day that left room for a life outside work. We should not walk that balance back just because the agents can keep going.\]
+
+<BasicImage
+  src="/images/posts/agent-time-human-time/eight-hour-day-banner-melbourne-1856.webp"
+  alt="Illustration of the banner carried in Melbourne's eight-hour-day victory procession, 12 May 1856."
+  width={640}
+  highQuality={true}
+  showalt={true}
+  sourceUrl="https://commons.wikimedia.org/wiki/File:8hoursday_banner_1856.jpg"
+  sourceTitle="Wikimedia Commons"
+/>
+
+\[Attention is not a battery that steadily drains from nine to five. It ebbs and flows with our alertness, motivation, and the demands of the task (<AcademicReference title="Models of sustained attention" href="https://doi.org/10.1016/j.copsyc.2019.03.005" year="2019" authors="Michael Esterman and David Rothlein">Esterman and Rothlein, 2019</AcademicReference>). Short breaks tend to leave people feeling less tired and more energetic, although that doesn't reliably translate into better task performance (<AcademicReference title='"Give me a break!" A systematic review and meta-analysis on the efficacy of micro-breaks for increasing well-being and performance' href="https://doi.org/10.1371/journal.pone.0272460" year="2022" authors="Patricia Albulescu and colleagues">Albulescu et al., 2022</AcademicReference>). There is no magic universal concentration timer. As a practical guide for screen work, the [UK's Health and Safety Executive suggests five to ten minutes away from the screen every hour](https://www.hse.gov.uk/msd/dse/work-routine.htm), with people able to choose when to take their breaks.\]
+
+\[Most of all, we have to protect sleep. In a controlled study, people restricted to four or six hours in bed each night performed progressively worse on cognitive tests over a fortnight. Their sense of how sleepy they felt did not keep pace with the deterioration in their performance (<AcademicReference title="The cumulative cost of additional wakefulness: dose-response effects on neurobehavioral functions and sleep physiology from chronic sleep restriction and total sleep deprivation" href="https://pubmed.ncbi.nlm.nih.gov/12683469/" year="2003" authors="Hans P. A. Van Dongen, Greg Maislin, Janet M. Mullington, and David F. Dinges">Van Dongen et al., 2003</AcademicReference>). We can get used to feeling tired without getting any better at working through it.\]
 
 Agents know nothing about this schedule or these needs. They are always awake and ready to do whatever task we need them to, without breaks or snacks. Their performance does not degrade over time (unless you count context rot, but I'd argue that is distinctly different to running time). Every moment is the same to them. They don't have any associations or expectations of what they should be doing at “8am,” “lunchtime,” or “the middle of the night.” 
 
@@ -202,7 +217,19 @@ But they also have the inverse problem: there is _tons_ of available inference o
 
 \[visual: Conceptual inference demand following the sun. Unwrap the Earth into a horizontal band of time zones; a warm daylight wash moves across regional office and data-centre clusters. Show overlapping local working-hour peaks rather than one global wave, with sleeping homes and small marks for deferred jobs in quieter windows. Use the shared restrained palette, with dusty blue night and cream daylight. Label this as a conceptual request/workload pattern, not measured power, spare capacity, or pricing.]
 
-So they're looking for ways to incentivise off-peak usage. \[Claude recently ran a promotion offering more capacity on weekends to incentivise off-peak use – face check, get a screenshot]
+So they're looking for ways to incentivise off-peak usage. \[In March 2026, [Anthropic offered double usage outside peak hours](https://x.com/claudeai/status/2032911276226257206), including weekends.\]
+
+<BasicImage
+  src="/images/posts/agent-time-human-time/claude-off-peak-usage-promotion-tweet.webp"
+  alt="Claude's off-peak usage promotion, announced 14 March 2026."
+  width={640}
+  highQuality={true}
+  showalt={true}
+  sourceUrl="https://x.com/claudeai/status/2032911276226257206"
+  sourceTitle="Claude on X"
+/>
+
+\[All these companies offer cheaper processing in exchange for flexibility about when the work runs: OpenAI's [Batch API](https://developers.openai.com/api/docs/guides/batch) and [Flex processing](https://developers.openai.com/api/docs/guides/flex-processing), Microsoft's [Batch API](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/batch) and [Flex processing](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/flex-processing), and Anthropic's [Message Batches API](https://platform.claude.com/docs/en/build-with-claude/batch-processing). Their batch options cost 50% less than standard processing; Flex trades lower prices for slower responses and less predictable availability.\]
 
 This is a lot like load balancing the electricity grid: overnight energy is cheaper, when few people are using it, and prices peak in the early morning and evenings when everyone is home with the lights on and running their washing machine.
 
