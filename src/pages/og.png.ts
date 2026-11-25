@@ -8,7 +8,7 @@ const styles = {
   title: {
     fontSize: "88px",
     fontFamily: "Canela Deck",
-    fontWeight: "bold",
+    fontWeight: 400,
     width: "100%",
     color: "#353534",
     lineHeight: "1.1",
@@ -21,6 +21,7 @@ const styles = {
     width: "100%",
     color: "#4a4a46",
     marginTop: "20px",
+    marginBottom: "16px",
     lineHeight: "1.33",
   },
   eyebrow: {
@@ -99,6 +100,7 @@ export const GET: APIRoute = async function get({ request }) {
       style: {
         height: "100%",
         width: "100%",
+        boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
         backgroundColor: "#f6f5f1",
@@ -111,6 +113,7 @@ export const GET: APIRoute = async function get({ request }) {
           props: {
             style: {
               display: "flex",
+              position: "relative",
               padding: "64px 48px",
             },
             children: [
@@ -202,6 +205,7 @@ export const GET: APIRoute = async function get({ request }) {
                     fontFamily: "Canela Text",
                     fontSize: "22px",
                     color: "#4a4a46",
+                    margin: "16px 0",
                   },
                   children: "maggieappleton.com",
                 },

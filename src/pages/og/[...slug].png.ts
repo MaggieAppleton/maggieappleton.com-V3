@@ -157,7 +157,7 @@ export const GET: APIRoute = async function get({ props, request }) {
     title: {
       fontSize: titleFontSize,
       fontFamily: "Canela Deck",
-      fontWeight: "bold",
+      fontWeight: 400,
       width: "100%",
       color: "#353534",
       lineHeight: "1.05",
@@ -170,6 +170,7 @@ export const GET: APIRoute = async function get({ props, request }) {
       width: "100%",
       color: "#4a4a46",
       marginTop: "20px",
+      marginBottom: "16px",
       lineHeight: "1.33",
     },
     eyebrow: {
@@ -207,6 +208,7 @@ export const GET: APIRoute = async function get({ props, request }) {
       style: {
         height: "100%",
         width: "100%",
+        boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
         backgroundColor: "#f6f5f1",
@@ -219,6 +221,7 @@ export const GET: APIRoute = async function get({ props, request }) {
           props: {
             style: {
               display: "flex",
+              position: "relative",
               padding: type === "essay" ? "56px 48px" : "80px 64px",
             },
             children: [
@@ -358,6 +361,7 @@ export const GET: APIRoute = async function get({ props, request }) {
                     fontFamily: "Canela Text",
                     fontSize: "20px",
                     color: "#4a4a46",
+                    margin: "16px 0",
                   },
                   children: "maggieappleton.com",
                 },
