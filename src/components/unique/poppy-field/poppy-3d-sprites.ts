@@ -21,8 +21,9 @@ export interface AngleSprites {
 export function cssColorHex(name: string, fallback: string): string {
 	const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 	const src = raw || fallback;
-	const m = src.match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
-	return m ? oklchToHex(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])) : src;
+	// Production CSS minification can rewrite lightness from 0.2 to 20%.
+	const m = src.match(/oklch\(\s*([\d.]+)(%)?\s+([\d.]+)\s+([\d.]+)/i);
+	return m ? oklchToHex(parseFloat(m[1]) / (m[2] ? 100 : 1), parseFloat(m[3]), parseFloat(m[4])) : src;
 }
 function toRgb(hex: string): [number, number, number] {
 	const h = hex.replace("#", "");
