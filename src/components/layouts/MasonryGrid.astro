@@ -59,8 +59,9 @@ const {
 		}
 
 		function layout(force = false) {
+			const prevColCount = currentColCount;
 			const colCount = getColumnCount();
-			if (!force && colCount === currentColCount) return;
+			if (!force && colCount === prevColCount) return;
 			currentColCount = colCount;
 			grid.style.setProperty("--masonry-cols", String(colCount));
 
@@ -74,8 +75,29 @@ const {
 				}
 			}
 
+			const computedGrid = getComputedStyle(grid);
+			const colGapPx = parseFloat(computedGrid.columnGap) || 0;
+			const rowGapPx = parseFloat(computedGrid.rowGap) || colGapPx;
+
+			// When transitioning across breakpoints on an already-laid-out grid,
+			// size existing columns to the target column width before measuring
+			// heights so cards wrap at their new width.
+			if (colCount > 1 && colCount !== prevColCount && grid.classList.contains("masonry-ready")) {
+				const targetFlex = `0 0 calc((100% - ${(colCount - 1) * colGapPx}px) / ${colCount})`;
+				for (const child of grid.children) {
+					if (child instanceof HTMLElement && child.classList.contains("masonry-column")) {
+						child.style.flex = targetFlex;
+					}
+				}
+			}
+
 			// Measure all visible items in one batch before mutating DOM to avoid layout thrashing.
 			const heights = colCount > 1 ? visibleItems.map((el) => el.offsetHeight || 0) : null;
+
+			const active =
+				document.activeElement instanceof HTMLElement && grid.contains(document.activeElement)
+					? document.activeElement
+					: null;
 
 			const columns = [];
 			const colHeights = new Array(colCount).fill(0);
@@ -95,7 +117,8 @@ const {
 							targetCol = c;
 						}
 					}
-					colHeights[targetCol] += heights[i];
+					const gapOffset = columns[targetCol].childElementCount > 0 ? rowGapPx : 0;
+					colHeights[targetCol] += gapOffset + heights[i];
 				}
 				columns[targetCol].appendChild(visibleItems[i]);
 			}
@@ -106,6 +129,10 @@ const {
 
 			grid.replaceChildren(frag);
 			grid.classList.add("masonry-ready");
+
+			if (active && grid.contains(active) && !active.closest(".filtered-out")) {
+				active.focus({ preventScroll: true });
+			}
 		}
 
 		layout(true);
@@ -127,9 +154,10 @@ const {
 <style>
 	.grid {
 		--masonry-cols: 3;
+		--masonry-gap: 0.5rem;
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.5rem;
+		grid-template-columns: repeat(var(--masonry-cols), minmax(0, 1fr));
+		gap: var(--masonry-gap);
 		align-items: start;
 		width: 100%;
 		max-width: 1400px;
@@ -140,14 +168,12 @@ const {
 	@media (max-width: 1100px) {
 		.grid {
 			--masonry-cols: 2;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 
 	@media (max-width: 700px) {
 		.grid {
 			--masonry-cols: 1;
-			grid-template-columns: 1fr;
 		}
 	}
 
@@ -156,7 +182,7 @@ const {
 	.grid:global(.masonry-ready) {
 		display: flex;
 		align-items: flex-start;
-		gap: 0.5rem;
+		gap: var(--masonry-gap);
 	}
 
 	.grid :global(.masonry-column) {
@@ -164,7 +190,7 @@ const {
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: var(--masonry-gap);
 	}
 
 	/* Size newly-entering items to a single column width out of flex flow so
@@ -173,7 +199,7 @@ const {
 		position: absolute;
 		top: 0;
 		left: 0;
-		width: calc((100% - (var(--masonry-cols) - 1) * 0.5rem) / var(--masonry-cols));
+		width: calc((100% - (var(--masonry-cols) - 1) * var(--masonry-gap)) / var(--masonry-cols));
 	}
 
 	.grid :global(.grid-sizer) {
