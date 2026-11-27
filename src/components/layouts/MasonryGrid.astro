@@ -9,14 +9,128 @@ const {
 } = Astro.props;
 ---
 
-<div class="grid" {...props}>
+<div
+	class="grid"
+	data-masonry-grid
+	data-breakpoints={JSON.stringify(breakpointColumnsObj)}
+	{...props}
+>
 	<slot />
 </div>
 
+<script is:inline>
+	(() => {
+		const grid = document.currentScript?.previousElementSibling;
+		if (!(grid instanceof HTMLElement) || grid.dataset.masonryInit === "true") return;
+		grid.dataset.masonryInit = "true";
+
+		let breakpoints = { default: 3, 1100: 2, 700: 1 };
+		try {
+			const parsed = JSON.parse(grid.dataset.breakpoints || "{}");
+			if (parsed && typeof parsed === "object") breakpoints = parsed;
+		} catch {}
+
+		const sortedBreakpoints = Object.keys(breakpoints)
+			.filter((key) => key !== "default")
+			.map(Number)
+			.filter((n) => !Number.isNaN(n))
+			.sort((a, b) => a - b);
+
+		const mediaQueries = sortedBreakpoints.map((bp) => ({
+			bp,
+			mq: window.matchMedia(`(max-width: ${bp}px)`),
+		}));
+
+		const items = Array.from(grid.children).filter(
+			(el) => el instanceof HTMLElement && !el.classList.contains("grid-sizer"),
+		);
+
+		let currentColCount = 0;
+
+		function getColumnCount() {
+			for (const { bp, mq } of mediaQueries) {
+				if (mq.matches) {
+					const count = Number(breakpoints[String(bp)]);
+					return count > 0 ? count : 1;
+				}
+			}
+			const fallback = Number(breakpoints.default);
+			return fallback > 0 ? fallback : 3;
+		}
+
+		function layout(force = false) {
+			const colCount = getColumnCount();
+			if (!force && colCount === currentColCount) return;
+			currentColCount = colCount;
+			grid.style.setProperty("--masonry-cols", String(colCount));
+
+			const visibleItems = [];
+			const hiddenItems = [];
+			for (const item of items) {
+				if (item.classList.contains("filtered-out")) {
+					hiddenItems.push(item);
+				} else {
+					visibleItems.push(item);
+				}
+			}
+
+			// Measure all visible items in one batch before mutating DOM to avoid layout thrashing.
+			const heights = colCount > 1 ? visibleItems.map((el) => el.offsetHeight || 0) : null;
+
+			const columns = [];
+			const colHeights = new Array(colCount).fill(0);
+			for (let i = 0; i < colCount; i++) {
+				const col = document.createElement("div");
+				col.className = "masonry-column";
+				columns.push(col);
+			}
+
+			for (let i = 0; i < visibleItems.length; i++) {
+				let targetCol = 0;
+				if (colCount > 1) {
+					let minH = colHeights[0];
+					for (let c = 1; c < colCount; c++) {
+						if (colHeights[c] < minH) {
+							minH = colHeights[c];
+							targetCol = c;
+						}
+					}
+					colHeights[targetCol] += heights[i];
+				}
+				columns[targetCol].appendChild(visibleItems[i]);
+			}
+
+			const frag = document.createDocumentFragment();
+			for (const col of columns) frag.appendChild(col);
+			for (const hidden of hiddenItems) frag.appendChild(hidden);
+
+			grid.replaceChildren(frag);
+			grid.classList.add("masonry-ready");
+		}
+
+		layout(true);
+
+		const onBreakpointChange = () => layout(false);
+		for (const { mq } of mediaQueries) {
+			if (typeof mq.addEventListener === "function") {
+				mq.addEventListener("change", onBreakpointChange);
+			} else if (typeof mq.addListener === "function") {
+				mq.addListener(onBreakpointChange);
+			}
+		}
+
+		window.addEventListener("pageshow", () => layout(false));
+		grid.addEventListener("masonry:relayout", () => layout(true));
+	})();
+</script>
+
 <style>
 	.grid {
-		column-count: 3;
-		column-gap: 0.5rem;
+		--masonry-cols: 3;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.5rem;
+		align-items: start;
 		width: 100%;
 		max-width: 1400px;
 		margin: var(--space-m) auto;
@@ -25,33 +139,55 @@ const {
 
 	@media (max-width: 1100px) {
 		.grid {
-			column-count: 2;
+			--masonry-cols: 2;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 
 	@media (max-width: 700px) {
 		.grid {
-			column-count: 1;
+			--masonry-cols: 1;
+			grid-template-columns: 1fr;
 		}
 	}
 
-	:global(.grid-item) {
-		break-inside: avoid;
-		page-break-inside: avoid;
-		margin-bottom: 0.5rem;
-		display: inline-block;
-		width: 100%;
-		opacity: 1;
-		transform: scale(1);
-		transition:
-			opacity 0.3s ease-out,
-			transform 0.3s ease-out;
-		transform-origin: top center;
+	/* Real flex columns avoid WebKit's CSS multi-column compositing bug where
+	   transformed / will-change cards vanish or jump across columns 2+. */
+	.grid:global(.masonry-ready) {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
 	}
 
-	:global(.grid-item.filtered-out) {
+	.grid :global(.masonry-column) {
+		flex: 1 1 0%;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	/* Size newly-entering items to a single column width out of flex flow so
+	   they never squeeze existing columns before masonry:relayout measures heights. */
+	.grid:global(.masonry-ready) > :global(:not(.masonry-column):not(.filtered-out):not(.grid-sizer)) {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: calc((100% - (var(--masonry-cols) - 1) * 0.5rem) / var(--masonry-cols));
+	}
+
+	.grid :global(.grid-sizer) {
+		display: none;
+	}
+
+	.grid :global(.grid-item) {
+		margin-bottom: 0;
+		width: 100%;
+		opacity: 1;
+	}
+
+	.grid :global(.grid-item.filtered-out) {
 		opacity: 0;
-		transform: scale(0.8);
 		position: absolute;
 		pointer-events: none;
 		width: 0;

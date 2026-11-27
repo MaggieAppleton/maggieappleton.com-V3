@@ -170,9 +170,6 @@ const sortedPosts = processedPosts.sort((a: Post, b: Post) => {
 		   transition here would double-ease the same properties. */
 		transition: none;
 		transform-origin: center;
-		will-change: opacity, transform;
-		break-inside: avoid;
-		page-break-inside: avoid;
 		position: relative;
 	}
 
@@ -257,11 +254,18 @@ const sortedPosts = processedPosts.sort((a: Post, b: Post) => {
 		item.style.opacity = "";
 	}
 
+	function relayoutMasonryGrids() {
+		document.querySelectorAll<HTMLElement>("[data-masonry-grid]").forEach((grid) => {
+			grid.dispatchEvent(new CustomEvent("masonry:relayout"));
+		});
+	}
+
 	function filterGridItemsInstant(topic: string, growthStage: string, types: string[], draftsOnly: boolean) {
 		document.querySelectorAll<HTMLElement>(".grid-item").forEach((item) => {
 			clearItemMotionStyles(item);
 			item.classList.toggle("filtered-out", !computeVisible(item, topic, growthStage, types, draftsOnly));
 		});
+		relayoutMasonryGrids();
 	}
 
 	// FLIP: measure current (First) positions, apply the new filter (Last),
@@ -302,6 +306,8 @@ const sortedPosts = processedPosts.sort((a: Post, b: Post) => {
 				item.classList.toggle("filtered-out", !willBeVisible.get(item));
 			}
 		});
+
+		relayoutMasonryGrids();
 
 		const moving: { item: HTMLElement; lastRect: DOMRect }[] = [];
 		const entering: HTMLElement[] = [];
