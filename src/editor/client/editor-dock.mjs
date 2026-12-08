@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { CheckCircleIcon, ClockCounterClockwiseIcon, SpinnerGapIcon, SparkleIcon, TreeStructureIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { AssistPanel } from "../assist/client/AssistPanel.mjs";
 import { HistoryPanel } from "./HistoryPanel.mjs";
+import { MarkerButton, MarkerDrawer } from "./marker-drawer.mjs";
 
 function copyWriting(source) {
 	return navigator.clipboard.writeText(source);
@@ -102,11 +103,14 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	onBackupPrepared = () => {},
 	assistOpen = false, onAssistToggle = () => {}, assistPanelProps = {},
 	mapOpen = false, onMapToggle = () => {}, hasDrawerViews = false, mapAvailable = true, mapReason = "",
-	historyProps = null }) {
+	historyProps = null, markers = [] }) {
 	const [open, setOpen] = useState(false);
 	const [historyOpen, setHistoryOpen] = useState(false);
 	const historyPanelRef = useRef(null);
 	const historyButtonRef = useRef(null);
+	const [markersOpen, setMarkersOpen] = useState(false);
+	const markersPanelRef = useRef(null);
+	const markersButtonRef = useRef(null);
 	const [copyError, setCopyError] = useState(null);
 	const [preparedBackupKey, setPreparedBackupKey] = useState(null);
 	const buttonRef = useRef(null);
@@ -172,7 +176,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	function toggleHistory() {
 		const next = !historyOpen;
 		setHistoryOpen(next);
-		if (next) { setOpen(false); onAssistToggle(false); }
+		if (next) { setOpen(false); onAssistToggle(false); setMarkersOpen(false); }
 	}
 
 	useEffect(() => {
@@ -190,7 +194,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 
 	function toggleAssist() {
 		const nextOpen = !assistOpen;
-		if (nextOpen) { setOpen(false); setHistoryOpen(false); }
+		if (nextOpen) { setOpen(false); setHistoryOpen(false); setMarkersOpen(false); }
 		onAssistToggle(nextOpen);
 	}
 
@@ -205,6 +209,21 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 		setOpen(false);
 		if (hadFocus) requestAnimationFrame(() => buttonRef.current?.focus());
 	}
+
+	useEffect(() => { if (mapOpen) setMarkersOpen(false); }, [mapOpen]);
+	useEffect(() => {
+		if (!markersOpen) return;
+		function onKeyDown(event) {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const hadFocus = markersPanelRef.current?.contains(document.activeElement);
+			setMarkersOpen(false);
+			if (hadFocus) requestAnimationFrame(() => markersButtonRef.current?.focus());
+		}
+		document.addEventListener("keydown", onKeyDown, true);
+		return () => document.removeEventListener("keydown", onKeyDown, true);
+	}, [markersOpen]);
 
 	useEffect(() => {
 		if (!open || !hasActions) return;
@@ -237,6 +256,8 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 			onClose: closeAssist,
 		}),
 		historyOpen && historyProps && React.createElement(HistoryPanel, { ...historyProps, panelRef: historyPanelRef }),
+		React.createElement(MarkerDrawer, { open: markersOpen, items: markers, panelRef: markersPanelRef,
+			onClose: () => setMarkersOpen(false) }),
 		open && hasActions && React.createElement("div", { id: "editor-dock-panel", ref: panelRef,
 			className: "editor-dock-panel", role: "region", "aria-label": "Writing editor details" },
 			protectedWarning && React.createElement(PanelSection, { title: "Writing notice", alert: true },
@@ -303,6 +324,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				onClick: () => {
 					onAssistToggle(false);
 					setHistoryOpen(false);
+					setMarkersOpen(false);
 					setOpen((current) => !current);
 				} }, React.createElement(DetailsIcon)),
 			React.createElement("span", { className: "editor-dock-divider", "aria-hidden": "true" }),
@@ -310,6 +332,13 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				ref: historyButtonRef, "aria-controls": "editor-history-panel", "aria-expanded": historyOpen,
 				"aria-label": "History", title: "Version history", onClick: toggleHistory },
 				React.createElement(ClockCounterClockwiseIcon, { size: 18, "aria-hidden": "true" }), "History"),
+			(markers.length > 0 || markersOpen) && React.createElement(MarkerButton, { count: markers.length, open: markersOpen,
+				buttonRef: markersButtonRef,
+				onToggle: () => {
+					const next = !markersOpen;
+					if (next) { setOpen(false); setHistoryOpen(false); onAssistToggle(false); onMapToggle(false); }
+					setMarkersOpen(next);
+				} }),
 			React.createElement("button", { type: "button", className: `editor-dock-tool-button${assistOpen ? " is-open" : ""}`,
 				ref: assistButtonRef,
 				"aria-controls": "editor-assist-panel", "aria-expanded": assistOpen,

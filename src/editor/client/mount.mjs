@@ -11,6 +11,7 @@ import { mergeSources } from "../source/merge.mjs";
 import { createDocumentTransport } from "./document-transport.mjs";
 import { sourceForBrowserBackup } from "./backup-source.mjs";
 import { EditorDock, MountFailureDock } from "./editor-dock.mjs";
+import { useWritingMarkers } from "./marker-jump.mjs";
 import { useAssistWorkspace } from "../assist/client/useAssistWorkspace.mjs";
 import "tippy.js/dist/tippy.css";
 import "../../components/mdx/tooltip-theme.css";
@@ -88,6 +89,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 	}
 	const session = sessionRef.current;
 	const state = view ?? session.snapshot();
+	const markers = useWritingMarkers(state.source);
 	function browserCopy(copy) {
 		// Discarded records carry their own metadata; only the live snapshot gets
 		// edits still present in the title and description fields.
@@ -351,7 +353,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 
 	return React.createElement(RenderedRegionContext.Provider, { value: adapter.registry },
 		React.createElement(EditorDock, { previewUrl: boot.document.previewUrl, state: dockState, recovery, discarded,
-			protectedWarning, onRestoreRecovery: restoreRecovery,
+			protectedWarning, onRestoreRecovery: restoreRecovery, markers,
 			...assist.dock,
 			historyProps: {
 				history: transportRef.current.history,

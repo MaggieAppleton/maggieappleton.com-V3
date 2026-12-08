@@ -413,3 +413,111 @@
 @media (prefers-reduced-motion: reduce) {
 	.local-link-button { transition: none; }
 }
+
+/* TODO & bracket marker sidebar */
+.editor-marker-count {
+	min-width: 1.25em;
+	padding: 0 0.4em;
+	border-radius: 999px;
+	background: rgb(255 255 255 / 16%);
+	font-size: 0.85em;
+	line-height: 1.5;
+	text-align: center;
+}
+.editor-marker-drawer {
+	--marker-visual: var(--color-purple);
+	--marker-note: var(--color-dark-salmon);
+	--marker-citation: var(--color-medium-sea-blue);
+	--marker-emptyLink: var(--color-bright-crimson);
+	--marker-todo: var(--color-black);
+	--marker-width: 360px;
+	position: fixed;
+	top: 8px;
+	right: 8px;
+	bottom: 8px;
+	z-index: 1001;
+	display: flex;
+	flex-direction: column;
+	width: min(var(--marker-width), calc(100vw - 16px));
+	box-sizing: border-box;
+	border: 1px solid var(--color-tinted-cream);
+	border-radius: 16px;
+	background: var(--color-white);
+	color: var(--color-black);
+	box-shadow: 0 12px 40px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 6%);
+	font: 400 var(--font-size-xs) / 1.45 var(--font-sans);
+	transform: translateX(calc(100% + 16px));
+	transition: transform 500ms cubic-bezier(0.32, 0.72, 0, 1);
+	touch-action: pan-y;
+	will-change: transform;
+}
+.editor-marker-drawer.is-open { transform: translateX(0); }
+.editor-marker-header { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 12px; }
+.editor-marker-filters { display: flex; flex: 1; gap: 2px; min-width: 0; }
+.editor-marker-drawer button { font: inherit; color: inherit; cursor: pointer; border: 0; background: transparent; }
+.editor-marker-filters button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	border-radius: 999px;
+	padding: 4px 9px;
+	color: var(--color-gray-600);
+	white-space: nowrap;
+	transition: background var(--dur-micro) var(--ease-hover), color var(--dur-micro) var(--ease-hover);
+}
+.editor-marker-filters .editor-marker-filter-label { display: none; }
+.editor-marker-filters button[aria-pressed="true"] .editor-marker-filter-label { display: inline; }
+.editor-marker-filters button:hover { background: var(--color-cream); }
+.editor-marker-filters button[aria-pressed="true"] { background: var(--color-cream); color: var(--color-black); font-weight: 600; }
+.editor-marker-close { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; padding: 0;
+	color: var(--color-gray-600); transition: background var(--dur-micro) var(--ease-hover); }
+.editor-marker-close:hover { background: var(--color-cream); }
+.editor-marker-list { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 88px; scrollbar-width: thin;
+	mask-image: linear-gradient(to bottom, transparent 0, #000 10px); }
+.editor-marker-drawer .editor-marker-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: 100%;
+	border-radius: 10px;
+	padding: 8px;
+	text-align: left;
+	transition: background var(--dur-micro) var(--ease-hover), transform var(--dur-micro) var(--ease-out);
+}
+.editor-marker-item:hover { background: var(--color-cream); }
+.editor-marker-item:active { transform: scale(0.99); }
+.editor-marker-icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 8px;
+	color: var(--marker-color);
+	background: color-mix(in srgb, var(--marker-color) 12%, transparent);
+}
+.editor-marker-item--visual { --marker-color: var(--marker-visual); }
+.editor-marker-item--note { --marker-color: var(--marker-note); }
+.editor-marker-item--citation { --marker-color: var(--marker-citation); }
+.editor-marker-item--emptyLink { --marker-color: var(--marker-emptyLink); }
+.editor-marker-item--todo { --marker-color: var(--marker-todo); }
+.editor-marker-drawer .editor-marker-snippet {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	padding-top: 3px;
+}
+.editor-marker-drawer .editor-marker-missing { color: var(--color-dark-salmon); white-space: nowrap; padding-top: 3px; }
+.editor-marker-drawer .editor-marker-empty { margin: 12px 8px; color: var(--color-gray-600); }
+.editor-marker-drawer :is(button):focus-visible { outline: 2px solid var(--color-sea-blue); outline-offset: 2px; }
+@media (min-width: 900px) {
+	.editor-dock { transition: right 500ms cubic-bezier(0.32, 0.72, 0, 1); }
+	html[data-marker-drawer-open] .editor-dock { right: calc(360px + 8px + 24px); z-index: 1003; }
+}
+html[data-marker-drawer-open] .editor-dock { z-index: 1003; }
+::highlight(editor-marker-jump) { background-color: #ffe27a; color: #1d1d1b; }
+@media (prefers-reduced-motion: reduce) {
+	.editor-marker-drawer, .editor-dock { transition-duration: 1ms; }
+}
