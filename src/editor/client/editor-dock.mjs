@@ -423,9 +423,9 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				React.createElement(ClockCounterClockwiseIcon, { size: 18, "aria-hidden": "true" }), "History"),
 			checkpointProps && React.createElement("button", { type: "button", className: `editor-dock-tool-button${checkpointOpen ? " is-open" : ""}`,
 				ref: checkpointButtonRef, "aria-controls": "editor-checkpoint-panel", "aria-expanded": checkpointOpen,
-				"aria-label": "Checkpoint", title: "Commit this file to git", disabled: checkpointBusy || Boolean(state.conflict || state.conversionError || state.resolving),
+				"aria-label": "Checkpoint", title: "Checkpoint: commit this file to git", disabled: checkpointBusy || Boolean(state.conflict || state.conversionError || state.resolving),
 				onClick: () => void openCheckpoint() },
-				React.createElement(GitCommitIcon, { size: 18, "aria-hidden": "true" }), "Checkpoint"),
+				React.createElement(GitCommitIcon, { size: 18, "aria-hidden": "true" })),
 			(markers.length > 0 || markersOpen) && React.createElement(MarkerButton, { count: markers.length, open: markersOpen,
 				buttonRef: markersButtonRef,
 				onToggle: () => {
