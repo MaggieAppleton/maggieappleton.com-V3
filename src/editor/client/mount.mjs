@@ -29,6 +29,7 @@ function plainTextField(element, label, onChange) {
 	element.addEventListener("input", () => onChange(element.innerText));
 }
 
+const EXPORT_DELAY = 200;
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
 
 function parses(source) {
@@ -93,7 +94,23 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		return sourceForBrowserBackup(copy, Object.hasOwn(copy, "conversionError") ? metadata : {});
 	}
 
+	const exportTimer = useRef(null);
+	// Typing only marks the document unsaved; the full-document export runs once typing pauses.
+	function changedSoon() {
+		session.markPending();
+		clearTimeout(exportTimer.current);
+		exportTimer.current = setTimeout(() => { exportTimer.current = null; changed(); }, EXPORT_DELAY);
+	}
+	function flushExport() {
+		if (exportTimer.current === null) return;
+		clearTimeout(exportTimer.current);
+		exportTimer.current = null;
+		changed();
+	}
+
 	function changed(completedComposition = false) {
+		clearTimeout(exportTimer.current);
+		exportTimer.current = null;
 		const currentAdapter = adapterRef.current;
 		try {
 			const candidate = currentAdapter.exportSource(metadata);
@@ -108,7 +125,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 	}
 	useEffect(() => {
 		transportRef.current.startObserving();
-		const metadataChanged = () => changed();
+		const metadataChanged = () => changedSoon();
 		let warningTimer;
 		const blockedProtectedEdit = (event) => {
 			setProtectedWarning(event.detail);
@@ -119,7 +136,18 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		const composed = () => queueMicrotask(() => changed(true));
 		// Some input methods never send compositionend when focus leaves mid-word,
 		// which would otherwise suspend autosave indefinitely.
-		const left = () => { if (session.snapshot().composing) queueMicrotask(() => changed(true)); };
+		const left = () => {
+			if (session.snapshot().composing) queueMicrotask(() => changed(true));
+			else flushExport();
+		};
+		// Edits typed inside the autosave window would otherwise die with the tab.
+		const pageHide = (event) => {
+			if (!session.snapshot().dirty) return;
+			changed(true);
+			if (!session.prepareToLeave()) return;
+			const request = event.persisted ? null : session.leaveRequest();
+			if (request) transportRef.current.saveOnLeave(request);
+		};
 		const beforeUnload = (event) => {
 			if (!session.snapshot().dirty && !session.snapshot().inFlight) return;
 			// Capture composition and metadata before checking the actual persisted
@@ -137,6 +165,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		const keyboardSave = (event) => {
 			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
 				event.preventDefault();
+				flushExport();
 				void session.retry();
 			}
 		};
@@ -146,6 +175,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		article.addEventListener("compositionend", composed);
 		article.addEventListener("focusout", left);
 		window.addEventListener("beforeunload", beforeUnload);
+		window.addEventListener("pagehide", pageHide);
 		window.addEventListener("keydown", keyboardSave);
 		session.pruneRecovery(boot.document.source);
 		const otherRecovery = () => session.recoveryCandidates().filter((candidate) =>
@@ -170,6 +200,8 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 			article.removeEventListener("focusout", left);
 			window.removeEventListener("storage", storageChanged);
 			window.removeEventListener("beforeunload", beforeUnload);
+			window.removeEventListener("pagehide", pageHide);
+			clearTimeout(exportTimer.current);
 			window.removeEventListener("keydown", keyboardSave);
 			session.dispose();
 		};
@@ -344,7 +376,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 				if (initial) {
 					try { adapter.captureBaseline(); } catch { /* The root is still importing. */ }
 				}
-				else changed();
+				else changedSoon();
 			},
 			onError: (failure) => session.conversionFailed({
 				engineSnapshot: editorRef.current?.getMarkdown(), metadataPatch: metadata, error: failure,

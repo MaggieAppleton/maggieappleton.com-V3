@@ -46,8 +46,10 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 	let needsAcknowledgement = false;
 	let restoredFrom = null;
 	let resolving = false;
+	// Keystrokes the editor has not yet exported to source; the writer's text is unsaved already.
+	let pendingExport = false;
 
-	const dirty = () => Boolean(conversionError || needsAcknowledgement || buffer !== acknowledgedSource
+	const dirty = () => Boolean(pendingExport || conversionError || needsAcknowledgement || buffer !== acknowledgedSource
 		|| (inFlight && inFlight.request.source !== acknowledgedSource));
 	function snapshot() {
 		return { source: buffer, baseSource: acknowledgedSource, lastValidSource, revision: baseRevision,
@@ -108,13 +110,15 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 	}
 	function schedule() {
 		clearTimer();
-		if (disposed || composing || conflict || resolving || conversionError || uncertain || !dirty()) return;
+		if (disposed || composing || conflict || resolving || conversionError || uncertain || pendingExport
+			|| !dirty()) return;
 		timer = clock.setTimeout(() => { timer = null; void flush(); }, SAVE_DELAY);
 	}
 	function edit(nextSource, { engineSnapshot: nextEngineSnapshot,
 		renderedRegionKeys: nextRenderedRegionKeys } = {}) {
 		if (disposed) return;
 		if (typeof nextSource !== "string") throw new TypeError("Editor source must be a string");
+		pendingExport = false;
 		buffer = nextSource;
 		if (inFlight) needsAcknowledgement = true;
 		lastValidSource = nextSource;
@@ -130,6 +134,15 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 		schedule();
 		notify();
 	}
+	/** Cheap per-keystroke signal; the full export follows once typing pauses. */
+	function markPending() {
+		if (disposed || pendingExport) return;
+		pendingExport = true;
+		generation++;
+		clearTimer();
+		if (!conflict && !conversionError) status = "Unsaved";
+		notify();
+	}
 	function compositionStart() {
 		composing = true;
 		clearTimer();
@@ -143,6 +156,7 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 		completedComposition = false, error: failure } = {}) {
 		if (disposed) return;
 		clearTimer();
+		pendingExport = false;
 		if (completedComposition) composing = false;
 		engineSnapshot = nextEngineSnapshot;
 		metadataPatch = nextMetadataPatch ? { ...nextMetadataPatch } : undefined;
@@ -208,7 +222,8 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 
 	function flush() {
 		clearTimer();
-		if (disposed || composing || conflict || resolving || conversionError || uncertain || !dirty()) {
+		if (disposed || composing || conflict || resolving || conversionError || uncertain || pendingExport
+			|| !dirty()) {
 			return Promise.resolve();
 		}
 		if (inFlight) return inFlight.promise;
@@ -216,7 +231,7 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 		return submit(request, generation);
 	}
 	function retry() {
-		if (disposed || composing || conflict || resolving || conversionError) return Promise.resolve();
+		if (disposed || composing || conflict || resolving || conversionError || pendingExport) return Promise.resolve();
 		if (inFlight) return inFlight.promise;
 		if (uncertain) {
 			const pending = uncertain;
@@ -257,6 +272,7 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 		authorityEpoch++;
 		if (unsaved) discardedCopy = copy;
 		buffer = diskSource;
+		pendingExport = false;
 		needsAcknowledgement = false;
 		lastValidSource = diskSource;
 		acknowledgedSource = diskSource;
@@ -424,6 +440,7 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 		restoredFrom = { key: `${recoveryPrefix}${candidate.writerId}`,
 			sessionId: candidate.sessionId, generation: candidate.generation };
 		buffer = candidate.source;
+		pendingExport = false;
 		authorityEpoch++;
 		uncertain = null;
 		conflict = null;
@@ -459,7 +476,14 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 		return prepared || externalBackupVerified;
 	}
 
-	return { edit, flush, retry, compositionStart, compositionEnd, conversionFailed, prepareToLeave,
+	/** The save to attempt while the page is closing, or null when nothing can safely be sent. */
+	function leaveRequest() {
+		if (disposed || composing || conflict || resolving || conversionError || pendingExport
+			|| inFlight || uncertain || buffer === acknowledgedSource) return null;
+		return { documentId, baseRevision, requestId: globalThis.crypto.randomUUID(), source: buffer };
+	}
+
+	return { edit, markPending, leaveRequest, flush, retry, compositionStart, compositionEnd, conversionFailed, prepareToLeave,
 		observeDisk, acceptDisk, resolveConflict, archiveCopy, recoveryCandidates, restoreRecovery, pruneRecovery,
 		discardedCopies, clearDiscardedCopy, dispose, snapshot };
 }

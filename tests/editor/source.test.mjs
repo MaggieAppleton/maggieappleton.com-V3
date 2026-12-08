@@ -762,3 +762,39 @@ test("a new paragraph that starts with import or export stays prose", () => {
     assert.equal(reparsed[1].children[0].value, typed);
   }
 });
+
+const quotedAttributeSource = [
+  "---",
+  'title: "Example"',
+  "type: note",
+  'startDate: "2026-09-24"',
+  'updated: "2026-09-24"',
+  "growthStage: seedling",
+  "---",
+  "",
+  `Attention is not a battery (<AcademicReference title='"Give me a break!" and more' year={2020} />) at all.`,
+  "",
+].join("\n");
+
+test("a rewritten paragraph keeps inline JSX with quoted attributes verbatim", () => {
+  const document = createSourceDocument(quotedAttributeSource);
+  const body = structuredClone(document.body);
+  const paragraph = body.children[0];
+  // Splitting a paragraph in the editor yields a block with no source identity.
+  delete paragraph.data;
+  textNodes(paragraph, "Attention is not a battery (")[0].value = "New. Attention is not a battery (";
+
+  const result = serializeSourceDocument(document, { body });
+  assert.ok(result.includes(`title='"Give me a break!" and more'`), result);
+  assert.ok(!result.includes("&#x22;"));
+  assert.equal(result, quotedAttributeSource.replace("Attention is", "New. Attention is"));
+});
+
+test("a rewritten paragraph still rejects edited inline JSX attributes", () => {
+  const document = createSourceDocument(quotedAttributeSource);
+  const body = structuredClone(document.body);
+  delete body.children[0].data;
+  const component = nodesMatching(body, (node) => node.type === "mdxJsxTextElement")[0];
+  component.attributes[0].value = "Changed";
+  assert.throws(() => serializeSourceDocument(document, { body }), /Protected/);
+});

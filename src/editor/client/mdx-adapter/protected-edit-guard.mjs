@@ -4,7 +4,7 @@ import {
 	$getSelection, $isElementNode, $isNodeSelection, $isRangeSelection, $isTextNode,
 	COMMAND_PRIORITY_CRITICAL, CONTROLLED_TEXT_INSERTION_COMMAND, CUT_COMMAND,
 	DELETE_CHARACTER_COMMAND, DELETE_LINE_COMMAND, DELETE_WORD_COMMAND,
-	DROP_COMMAND, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, PASTE_COMMAND,
+	DROP_COMMAND, FORMAT_TEXT_COMMAND, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, PASTE_COMMAND,
 	REMOVE_TEXT_COMMAND,
 } from "lexical";
 
@@ -46,10 +46,27 @@ function wouldReplaceProtected() {
 		&& selection.getNodes().some(isProtectedNode);
 }
 
+// Shift+Arrow can leave the browser selection inside a component's DOM while Lexical still reports plain text.
+function domSelectionInProtected() {
+	const selection = globalThis.getSelection?.();
+	if (!selection || selection.isCollapsed) return false;
+	return [selection.anchorNode, selection.focusNode].some((node) =>
+		(node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(".editor-protected-node"));
+}
+
 function reportBlocked() {
 	window.dispatchEvent(new CustomEvent("local-editor-protected-edit", {
 		detail: "This component is read-only. Move the caret outside it to keep writing.",
 	}));
+}
+
+/** Formatting across a read-only component would wrap it in markup the source cannot hold. */
+export function registerFormatGuard(editor, report = reportBlocked) {
+	return editor.registerCommand(FORMAT_TEXT_COMMAND, () => {
+		if (!wouldReplaceProtected() && !domSelectionInProtected()) return false;
+		report();
+		return true;
+	}, COMMAND_PRIORITY_CRITICAL);
 }
 
 /** Keep Lexical transactions from removing the live Astro DOM of protected MDX. */
@@ -80,6 +97,7 @@ export function ProtectedEditGuard() {
 				return true;
 			}, COMMAND_PRIORITY_CRITICAL));
 		}
+		cleanups.push(registerFormatGuard(editor));
 		cleanups.push(editor.registerCommand(DROP_COMMAND, (event) => {
 			event.preventDefault();
 			reportBlocked();

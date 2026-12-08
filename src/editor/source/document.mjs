@@ -72,7 +72,24 @@ export function createSourceDocument(source) {
 
 const PHRASING_TYPES = new Set(["text", "emphasis", "strong", "delete", "inlineCode", "link", "break"]);
 
-function markdownFragment(node, { first = true, last = true } = {}) {
+/** Protected nodes that already exist in the source keep their authored text, not a re-serialization. */
+function withVerbatimProtected(node, ledger) {
+	const entry = ledger.nodes.get(identityOf(node));
+	if (entry?.protected && sameSemantic(node, entry.snapshot)) {
+		return { type: "html", value: ledger.source.slice(entry.start, entry.end) };
+	}
+	if (!node.children) return node;
+	let changed = false;
+	const children = node.children.map((child) => {
+		const next = withVerbatimProtected(child, ledger);
+		if (next !== child) changed = true;
+		return next;
+	});
+	return changed ? { ...node, children } : node;
+}
+
+function markdownFragment(original, { first = true, last = true } = {}, ledger) {
+	const node = ledger ? withVerbatimProtected(original, ledger) : original;
 	if (!PHRASING_TYPES.has(node.type)) {
 		const result = toMarkdown(node, markdownOptions);
 		return result.endsWith("\n") ? result.slice(0, -1) : result;
@@ -267,7 +284,7 @@ function renderBody(document, body) {
 			if (isProtected(node) || node.type.startsWith("mdxJsx")) {
 				throw new Error(`Cannot insert unsupported ${node.type} content`);
 			}
-			return markdownFragment(node, position);
+			return markdownFragment(node, position, ledger);
 		}
 		if (sameSemantic(node, entry.snapshot)) return ledger.source.slice(entry.start, entry.end);
 		if (entry.protected) throw new Error(`Protected ${entry.type} source cannot be edited`);
@@ -281,10 +298,10 @@ function renderBody(document, body) {
 			if (hasProtectedDescendant(node, ledger)) {
 				throw new Error(`Cannot rewrite ${entry.type} around protected content`);
 			}
-			return markdownFragment(node, position);
+			return markdownFragment(node, position, ledger);
 		}
 		if (node.children) return renderChildren(node, entry, ledger, renderNode);
-		return markdownFragment(node, position);
+		return markdownFragment(node, position, ledger);
 	}
 	return renderNode(body);
 }
@@ -297,23 +314,34 @@ function applyPatches(source, patches) {
 	return result;
 }
 
+const originalProjections = new WeakMap();
+
 function protectedProjection(document) {
+	const cached = originalProjections.get(document);
+	if (cached) return cached;
 	const regions = [];
 	function visit(node) {
 		if (isProtected(node)) regions.push(semanticFingerprint(node));
 		for (const child of node.children ?? []) visit(child);
 	}
 	visit(document.body);
-	return regions.sort();
+	regions.sort();
+	originalProjections.set(document, regions);
+	return regions;
 }
 
 /** Return a validated candidate source; callers decide whether a disk write is needed. */
-export function serializeSourceDocument(document, { body = document.body, metadataPatch = {} } = {}) {
+export function serializeSourceDocument(document, options) {
+	return serializeSourceDocumentWithParse(document, options).source;
+}
+
+/** Like serializeSourceDocument, also returning the parse of the candidate so callers need not repeat it. */
+export function serializeSourceDocumentWithParse(document, { body = document.body, metadataPatch = {} } = {}) {
 	if (!document?.ledger || !body || body.type !== "root") throw new TypeError("Invalid source document");
 	const nextBodySource = renderBody(document, body);
 	const patches = frontmatterPatches(document.frontmatter, metadataPatch);
 	const candidate = applyPatches(nextBodySource, patches);
-	if (candidate === document.source) return candidate;
+	if (candidate === document.source) return { source: candidate, parsed: document };
 	const reparsed = createSourceDocument(candidate);
 	const originalProtected = protectedProjection(document);
 	const newProtected = protectedProjection(reparsed);
@@ -325,5 +353,5 @@ export function serializeSourceDocument(document, { body = document.body, metada
 		throw Object.assign(new Error("Edited source changed the requested MDX structure"),
 			{ code: "MDX_STRUCTURE_MISMATCH" });
 	}
-	return candidate;
+	return { source: candidate, parsed: reparsed };
 }

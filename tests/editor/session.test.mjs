@@ -843,3 +843,30 @@ test("archived disk writing does not inherit failed-conversion metadata from the
   session.acceptDisk({ source: "Disk writing.", revision: "rev-disk" });
   assert.equal(session.snapshot().metadataPatch, undefined);
 });
+
+test("marking pending keeps the document dirty and blocks autosave until the export lands", async () => {
+  const timer = manualClock();
+  const saver = deferredSaver();
+  const session = makeSession({ timer, save: saver.save });
+  session.markPending();
+  assert.equal(session.snapshot().dirty, true);
+  assert.equal(session.snapshot().status, "Unsaved");
+  assert.equal(session.leaveRequest(), null);
+  await invoke(() => session.flush());
+  assert.equal(saver.calls.length, 0);
+  session.edit("Typed text.");
+  assert.equal(session.leaveRequest().source, "Typed text.");
+  await timer.advance(750);
+  assert.equal(saver.calls.length, 1);
+  acknowledge(saver.calls[0], "rev-1");
+});
+
+test("a leave request carries the latest unsaved source and base revision", () => {
+  const session = makeSession();
+  assert.equal(session.leaveRequest(), null);
+  session.edit("Typed in the debounce window.");
+  const request = session.leaveRequest();
+  assert.equal(request.source, "Typed in the debounce window.");
+  assert.equal(request.baseRevision, "rev-0");
+  assert.equal(request.documentId, documentId);
+});

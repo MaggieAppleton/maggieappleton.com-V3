@@ -105,6 +105,15 @@ export function createDocumentTransport({ boot, onDisk, onReconnect }) {
 			{ path: HISTORY_PATH, query: `&snapshotId=${encodeURIComponent(snapshotId)}` }),
 		restore: (snapshotId) => request("POST", { documentId: boot.documentId, snapshotId }, { path: HISTORY_PATH }),
 	};
-	return { read: () => request("GET"), save, history,
+	/** Fire-and-forget save that may outlive the page; the browser backup covers a failure. */
+	function saveOnLeave(payload) {
+		try {
+			void fetch(API_PATH, { method: "PUT", keepalive: true, cache: "no-store", credentials: "same-origin",
+				headers: { "X-Local-Editor-Token": token, "Content-Type": "application/json" },
+				body: JSON.stringify(payload) }).catch(() => {});
+			return true;
+		} catch { return false; }
+	}
+	return { read: () => request("GET"), save, history, saveOnLeave,
 		observeDisk, startObserving, stopObserving };
 }

@@ -1,6 +1,6 @@
 import { headingsPlugin, jsxPlugin, linkDialogPlugin, linkPlugin, listsPlugin, markdownShortcutPlugin, quotePlugin } from "@mdxeditor/editor";
-import { createSourceDocument, serializeSourceDocument } from "../../source/document.mjs";
-import { identityOf, isProtected, sameSemantic, semanticFingerprint } from "../../source/source-ledger.mjs";
+import { createSourceDocument, serializeSourceDocumentWithParse } from "../../source/document.mjs";
+import { identityOf, isProtected, semanticFingerprint } from "../../source/source-ledger.mjs";
 import { frontmatterPatches } from "../../source/frontmatter.mjs";
 import { createRenderedRegionRegistry, sourceRegionKey } from "../../rendering/rendered-regions.mjs";
 import { createIdentityAdapter } from "./identity-adapter.mjs";
@@ -27,6 +27,11 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 	let lastRecoveryRegionKeys = null;
 	const original = new Map();
 	const baseline = new Map();
+	const originalFingerprints = new Map();
+	const originalFingerprint = (id) => {
+		if (!originalFingerprints.has(id)) originalFingerprints.set(id, semanticFingerprint(original.get(id)));
+		return originalFingerprints.get(id);
+	};
 	function visit(node, fn) {
 		fn(node);
 		for (const child of node.children ?? []) visit(child, fn);
@@ -63,9 +68,11 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 		omitEmptyParagraphs(body);
 		function restoreUnchanged(node) {
 			const id = identityOf(node);
-			if (id && original.has(id) && (sameSemantic(node, original.get(id))
-				|| baseline.get(id) === semanticFingerprint(node))) {
-				return structuredClone(original.get(id));
+			if (id && original.has(id)) {
+				const fingerprint = semanticFingerprint(node);
+				if (fingerprint === originalFingerprint(id) || baseline.get(id) === fingerprint) {
+					return structuredClone(original.get(id));
+				}
 			}
 			if (node.children) node.children = node.children.map(restoreUnchanged);
 			return node;
@@ -74,17 +81,18 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 	}
 	function exportSource(metadataPatch = {}) {
 		const body = exportBody();
-		const bodySource = serializeSourceDocument(sourceDocument, { body });
+		const { source: bodySource, parsed: bodyParse } = serializeSourceDocumentWithParse(sourceDocument, { body });
 		let metadataSource = acknowledgedDocument.source;
 		for (const patch of frontmatterPatches(acknowledgedDocument.frontmatter, metadataPatch)
 			.sort((a, b) => b.start - a.start)) {
 			metadataSource = metadataSource.slice(0, patch.start) + patch.text + metadataSource.slice(patch.end);
 		}
-		const metadataDocument = createSourceDocument(metadataSource);
+		const metadataDocument = metadataSource === acknowledgedDocument.source
+			? acknowledgedDocument : createSourceDocument(metadataSource);
 		const currentFrontmatterEnd = metadataDocument.frontmatter.region.closingStart + 3;
 		const initialFrontmatterEnd = sourceDocument.frontmatter.region.closingStart + 3;
 		const candidate = metadataSource.slice(0, currentFrontmatterEnd) + bodySource.slice(initialFrontmatterEnd);
-		const recovered = createSourceDocument(candidate);
+		const recovered = candidate === bodySource ? bodyParse : createSourceDocument(candidate);
 		const authoredProtected = [];
 		function collectProtected(node) {
 			if (isProtected(node)) {
