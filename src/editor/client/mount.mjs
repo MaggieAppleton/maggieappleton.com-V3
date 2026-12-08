@@ -355,6 +355,11 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		React.createElement(EditorDock, { previewUrl: boot.document.previewUrl, state: dockState, recovery, discarded,
 			protectedWarning, onRestoreRecovery: restoreRecovery, markers,
 			...assist.dock,
+			checkpointProps: {
+				commit: (message) => transportRef.current.checkpoint(message),
+				flush: flushBeforeRestore,
+				defaultMessage: () => `Checkpoint: ${metadata.title || document.querySelector(".title-container h1")?.textContent?.trim() || boot.documentId}`,
+			},
 			historyProps: {
 				history: transportRef.current.history,
 				getCurrentSource: () => session.snapshot().source,

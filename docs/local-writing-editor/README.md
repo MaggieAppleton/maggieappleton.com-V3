@@ -6,6 +6,8 @@ Edit the title, description, and supported prose in place. Images, code blocks, 
 
 Changes autosave after a short pause. Use **Save** or Cmd/Ctrl+S to save immediately. The fixed dock shows save status and opens a details panel for errors.
 
+**Checkpoint** saves, then asks for a short message (prefilled with the title) and commits only the open document's file to git. Other staged or changed files are left alone, and it never pushes. It reports "Nothing to commit" when the file matches the last commit, refuses during a merge, rebase, cherry-pick or revert, and shows git's own message in the details panel if git fails. Untracked images under `src/images/posts/<slug>/` are not added; the confirmation mentions how many are left out.
+
 The file can change elsewhere while it is open, for example in another editor, another tab, or through git. If you have no unsaved writing, the editor reloads to show the new file. If you do, it merges your writing with the file on disk, paragraph by paragraph, and saves the result. If both sides changed the same passage, the dock asks you to choose. **Keep my edits** saves your version of that passage and keeps every other change from disk. **Use file on disk** loads the file as it is. Either way, the version you don't keep is set aside in the dock, where you can copy or download it.
 
 Unsaved recovery copies are stored in this browser for the current local origin. When you recover one, it is merged with the current file in the same way.

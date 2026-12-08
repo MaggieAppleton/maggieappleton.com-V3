@@ -1,5 +1,6 @@
 const API_PATH = "/_editor/api/document";
 const HISTORY_PATH = "/_editor/api/history";
+const CHECKPOINT_PATH = "/_editor/api/checkpoint";
 const REQUEST_TIMEOUT = 15_000;
 
 async function boundedFetch(url, options) {
@@ -105,6 +106,7 @@ export function createDocumentTransport({ boot, onDisk, onReconnect }) {
 			{ path: HISTORY_PATH, query: `&snapshotId=${encodeURIComponent(snapshotId)}` }),
 		restore: (snapshotId) => request("POST", { documentId: boot.documentId, snapshotId }, { path: HISTORY_PATH }),
 	};
+	const checkpoint = (message) => request("POST", { documentId: boot.documentId, message }, { path: CHECKPOINT_PATH });
 	/** Fire-and-forget save that may outlive the page; the browser backup covers a failure. */
 	function saveOnLeave(payload) {
 		try {
@@ -114,6 +116,6 @@ export function createDocumentTransport({ boot, onDisk, onReconnect }) {
 			return true;
 		} catch { return false; }
 	}
-	return { read: () => request("GET"), save, history, saveOnLeave,
+	return { read: () => request("GET"), save, history, checkpoint, saveOnLeave,
 		observeDisk, startObserving, stopObserving };
 }

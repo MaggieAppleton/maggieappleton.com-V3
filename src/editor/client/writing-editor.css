@@ -200,6 +200,20 @@
 .editor-dock-technical-details summary { cursor: pointer; }
 .editor-dock-technical-details p { margin: var(--space-3xs) 0 0; overflow-wrap: anywhere; }
 
+.editor-checkpoint-panel { width: min(32rem, calc(100vw - 48px)); padding: 8px; border-radius: 999px; }
+.editor-dock .editor-checkpoint-panel p { width: auto; margin: 0; padding: 0.3rem 0.6rem; font: inherit; }
+.editor-checkpoint-form { display: flex; align-items: center; gap: 4px; }
+.editor-checkpoint-form input {
+	flex: 1; min-width: 0; box-sizing: border-box; border: 0; border-radius: 999px;
+	padding: 0.42rem 0.68rem; background: rgb(255 255 255 / 12%); color: inherit; font: inherit;
+}
+.editor-checkpoint-form input::placeholder { color: rgb(255 255 255 / 55%); }
+.editor-checkpoint-form button {
+	border: 0; border-radius: 999px; padding: 0.42rem 0.68rem; background: rgb(255 255 255 / 12%);
+	color: inherit; font: inherit; white-space: nowrap; cursor: pointer;
+}
+.editor-checkpoint-form button:hover { background: rgb(255 255 255 / 20%); }
+.editor-checkpoint-form button:disabled { cursor: not-allowed; opacity: 0.42; }
 .editor-history-panel { width: min(38rem, calc(100vw - 48px)); }
 .editor-dock .editor-history-panel h2 { margin: 0 0 4px; color: inherit; font: 700 var(--font-size-xs) / 1.2 var(--font-sans); }
 .editor-dock .editor-history-panel p { width: auto; margin: 0 0 8px; font: inherit; }

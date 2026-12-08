@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { CheckCircleIcon, ClockCounterClockwiseIcon, SpinnerGapIcon, SparkleIcon, TreeStructureIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, ClockCounterClockwiseIcon, GitCommitIcon, SpinnerGapIcon, SparkleIcon, TreeStructureIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { AssistPanel } from "../assist/client/AssistPanel.mjs";
 import { HistoryPanel } from "./HistoryPanel.mjs";
 import { MarkerButton, MarkerDrawer } from "./marker-drawer.mjs";
@@ -97,13 +97,34 @@ function PanelSection({ title, children, alert = false }) {
 	);
 }
 
+export function checkpointSummary(result) {
+	if (!result.committed) return "Nothing to commit. This file matches the last commit.";
+	const images = result.untrackedImages?.length ?? 0;
+	return [`Committed ${result.hash}`,
+		result.ahead > 0 && `${result.ahead} ahead of origin`,
+		images > 0 && `${images} untracked ${images === 1 ? "image" : "images"} not included`,
+	].filter(Boolean).join(", ");
+}
+
+function CheckpointPanel({ panelRef, inputRef, message, setMessage, busy, status, onSubmit, onCancel }) {
+	return React.createElement("div", { id: "editor-checkpoint-panel", ref: panelRef,
+		className: "editor-dock-panel editor-checkpoint-panel", role: "region", "aria-label": "Checkpoint" },
+		status ? React.createElement("p", { className: "editor-checkpoint-status", role: "status" }, status)
+			: React.createElement("form", { className: "editor-checkpoint-form", onSubmit: (event) => { event.preventDefault(); onSubmit(); } },
+				React.createElement("input", { ref: inputRef, type: "text", value: message, maxLength: 200, disabled: busy,
+					"aria-label": "Checkpoint message", placeholder: "Checkpoint message",
+					onChange: (event) => setMessage(event.target.value),
+					onKeyDown: (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } } }),
+				React.createElement("button", { type: "submit", disabled: busy || !message.trim() }, busy ? "Committing…" : "Commit")));
+}
+
 /** A fixed, quiet writing dock that expands only when there is something to resolve. */
 export function EditorDock({ previewUrl, state, recovery, discarded, protectedWarning,
 	onRestoreRecovery, onClearDiscarded, onAcceptDisk, onKeepMine = () => {}, onRetry, sourceForBackup,
 	onBackupPrepared = () => {},
 	assistOpen = false, onAssistToggle = () => {}, assistPanelProps = {},
 	mapOpen = false, onMapToggle = () => {}, hasDrawerViews = false, mapAvailable = true, mapReason = "",
-	historyProps = null, markers = [] }) {
+	historyProps = null, checkpointProps = null, markers = [] }) {
 	const [open, setOpen] = useState(false);
 	const [historyOpen, setHistoryOpen] = useState(false);
 	const historyPanelRef = useRef(null);
@@ -111,6 +132,14 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	const [markersOpen, setMarkersOpen] = useState(false);
 	const markersPanelRef = useRef(null);
 	const markersButtonRef = useRef(null);
+	const [checkpointOpen, setCheckpointOpen] = useState(false);
+	const [checkpointMessage, setCheckpointMessage] = useState("");
+	const [checkpointBusy, setCheckpointBusy] = useState(false);
+	const [checkpointStatus, setCheckpointStatus] = useState(null);
+	const [checkpointError, setCheckpointError] = useState(null);
+	const checkpointPanelRef = useRef(null);
+	const checkpointButtonRef = useRef(null);
+	const checkpointInputRef = useRef(null);
 	const [copyError, setCopyError] = useState(null);
 	const [preparedBackupKey, setPreparedBackupKey] = useState(null);
 	const buttonRef = useRef(null);
@@ -124,13 +153,14 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	const hasSaveFailure = Boolean(state.error) && !state.conflict;
 	const hasStorageWarning = Boolean(state.storageError);
 	const hasActions = recovery.length > 0 || discarded.length > 0 || Boolean(state.conflict)
-		|| hasSaveFailure || hasStorageWarning || Boolean(protectedWarning) || Boolean(copyError);
+		|| hasSaveFailure || hasStorageWarning || Boolean(protectedWarning) || Boolean(copyError) || Boolean(checkpointError);
 	const issues = [
 		state.conflict && `conflict:${state.conflict.revision}`,
 		hasSaveFailure && `save:${state.error.code ?? state.error.name ?? "error"}`,
 		hasStorageWarning && `storage:${state.storageError.name ?? "error"}`,
 		protectedWarning && `protected:${protectedWarning}`,
 		copyError && `copy:${copyError}`,
+		checkpointError && `checkpoint:${checkpointError}`,
 	].filter(Boolean);
 	const issueKey = JSON.stringify(issues);
 	const conflictBackupKey = state.conflict && `${state.generation}:${sourceForBackup(state)}`;
@@ -173,10 +203,60 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 		onRetry();
 	}
 
+	function dismissCheckpoint() {
+		setCheckpointOpen(false);
+		setCheckpointStatus(null);
+	}
+
+	useEffect(() => {
+		if (!checkpointStatus) return;
+		const timer = setTimeout(dismissCheckpoint, 6000);
+		return () => clearTimeout(timer);
+	}, [checkpointStatus]);
+
+	async function openCheckpoint() {
+		if (checkpointOpen) { dismissCheckpoint(); return; }
+		setOpen(false); setHistoryOpen(false); setMarkersOpen(false); onAssistToggle(false);
+		setCheckpointError(null);
+		setCheckpointStatus(null);
+		setCheckpointBusy(true);
+		setCheckpointOpen(true);
+		const saved = await checkpointProps.flush();
+		setCheckpointBusy(false);
+		if (!saved) {
+			dismissCheckpoint();
+			setCheckpointError("Your latest changes haven’t saved yet, so nothing was committed. Save them, then try again.");
+			return;
+		}
+		setCheckpointMessage(checkpointProps.defaultMessage());
+		requestAnimationFrame(() => checkpointInputRef.current?.focus());
+	}
+
+	async function submitCheckpoint() {
+		setCheckpointBusy(true);
+		try {
+			const result = await checkpointProps.commit(checkpointMessage.trim());
+			setCheckpointStatus(checkpointSummary(result));
+		} catch (failure) {
+			dismissCheckpoint();
+			setCheckpointError(failure.message || "Git could not make this checkpoint.");
+		} finally { setCheckpointBusy(false); }
+	}
+
+	useEffect(() => {
+		if (!checkpointOpen) return;
+		function onPointerDown(event) {
+			if (checkpointPanelRef.current?.contains(event.target) || checkpointButtonRef.current?.contains(event.target)) return;
+			if (!checkpointBusy) dismissCheckpoint();
+		}
+		document.addEventListener("pointerdown", onPointerDown, true);
+		return () => document.removeEventListener("pointerdown", onPointerDown, true);
+	}, [checkpointOpen, checkpointBusy]);
+
 	function toggleHistory() {
 		const next = !historyOpen;
 		setHistoryOpen(next);
-		if (next) { setOpen(false); onAssistToggle(false); setMarkersOpen(false); }
+		if (next) { dismissCheckpoint(); setOpen(false); onAssistToggle(false); setMarkersOpen(false); }
 	}
 
 	useEffect(() => {
@@ -194,7 +274,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 
 	function toggleAssist() {
 		const nextOpen = !assistOpen;
-		if (nextOpen) { setOpen(false); setHistoryOpen(false); setMarkersOpen(false); }
+		if (nextOpen) { dismissCheckpoint(); setOpen(false); setHistoryOpen(false); setMarkersOpen(false); }
 		onAssistToggle(nextOpen);
 	}
 
@@ -256,6 +336,12 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 			onClose: closeAssist,
 		}),
 		historyOpen && historyProps && React.createElement(HistoryPanel, { ...historyProps, panelRef: historyPanelRef }),
+		checkpointOpen && checkpointProps && React.createElement(CheckpointPanel, { panelRef: checkpointPanelRef,
+			inputRef: checkpointInputRef, message: checkpointMessage, setMessage: setCheckpointMessage,
+			busy: checkpointBusy, status: checkpointStatus, onSubmit: submitCheckpoint, onCancel: () => {
+				dismissCheckpoint();
+				requestAnimationFrame(() => checkpointButtonRef.current?.focus());
+			} }),
 		React.createElement(MarkerDrawer, { open: markersOpen, items: markers, panelRef: markersPanelRef,
 			onClose: () => setMarkersOpen(false) }),
 		open && hasActions && React.createElement("div", { id: "editor-dock-panel", ref: panelRef,
@@ -264,6 +350,8 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				React.createElement("p", null, protectedWarning)),
 			copyError && React.createElement(PanelSection, { title: "Copy unavailable", alert: true },
 				React.createElement("p", null, copyError)),
+			checkpointError && React.createElement(PanelSection, { title: "Checkpoint issue", alert: true },
+				React.createElement("p", null, checkpointError)),
 			recovery.length > 0 && React.createElement(PanelSection, { title: "Unsaved writing found" },
 				React.createElement("p", null, recovery.length === 1
 					? "This browser kept writing that never reached the file. Recovering it merges it with the file on disk."
@@ -322,6 +410,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				"aria-controls": "editor-dock-panel", "aria-expanded": open,
 				"aria-label": open ? "Close details" : "Details", title: open ? "Close details" : "Details",
 				onClick: () => {
+					dismissCheckpoint();
 					onAssistToggle(false);
 					setHistoryOpen(false);
 					setMarkersOpen(false);
@@ -332,6 +421,11 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				ref: historyButtonRef, "aria-controls": "editor-history-panel", "aria-expanded": historyOpen,
 				"aria-label": "History", title: "Version history", onClick: toggleHistory },
 				React.createElement(ClockCounterClockwiseIcon, { size: 18, "aria-hidden": "true" }), "History"),
+			checkpointProps && React.createElement("button", { type: "button", className: `editor-dock-tool-button${checkpointOpen ? " is-open" : ""}`,
+				ref: checkpointButtonRef, "aria-controls": "editor-checkpoint-panel", "aria-expanded": checkpointOpen,
+				"aria-label": "Checkpoint", title: "Commit this file to git", disabled: checkpointBusy || Boolean(state.conflict || state.conversionError || state.resolving),
+				onClick: () => void openCheckpoint() },
+				React.createElement(GitCommitIcon, { size: 18, "aria-hidden": "true" }), "Checkpoint"),
 			(markers.length > 0 || markersOpen) && React.createElement(MarkerButton, { count: markers.length, open: markersOpen,
 				buttonRef: markersButtonRef,
 				onToggle: () => {
