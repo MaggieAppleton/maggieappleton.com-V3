@@ -1,4 +1,5 @@
 import { createDocumentIndex } from "./document-index.mjs";
+import { createHistoryStore } from "./history-store.mjs";
 import { createFileStore } from "./file-store.mjs";
 import { assertPermittedSourceChange } from "./validate-document.mjs";
 
@@ -17,7 +18,9 @@ export async function getEditorServices(loadEntries) {
 		servicesPromise = (async () => {
 			const index = createDocumentIndex({ projectRoot: process.cwd(), loadEntries });
 			await index.refresh();
-			return { index, store: createFileStore({ index, validateCandidate: assertPermittedSourceChange }) };
+			const history = createHistoryStore({ projectRoot: index.projectRoot });
+			return { index, history,
+				store: createFileStore({ index, history, validateCandidate: assertPermittedSourceChange }) };
 		})();
 		servicesPromise.catch(() => { servicesPromise = undefined; });
 	}

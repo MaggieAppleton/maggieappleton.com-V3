@@ -1,4 +1,5 @@
 const API_PATH = "/_editor/api/document";
+const HISTORY_PATH = "/_editor/api/history";
 const REQUEST_TIMEOUT = 15_000;
 
 async function boundedFetch(url, options) {
@@ -33,9 +34,9 @@ export function createDocumentTransport({ boot, onDisk, onReconnect }) {
 		return renewing;
 	}
 
-	async function request(method, payload) {
+	async function request(method, payload, { path = API_PATH, query = "" } = {}) {
 		const url = method === "GET"
-			? `${API_PATH}?documentId=${encodeURIComponent(boot.documentId)}` : API_PATH;
+			? `${path}?documentId=${encodeURIComponent(boot.documentId)}${query}` : path;
 		async function send() {
 			return boundedFetch(url, {
 				method,
@@ -98,6 +99,12 @@ export function createDocumentTransport({ boot, onDisk, onReconnect }) {
 		try { return await request("PUT", payload); }
 		finally { writeEpoch++; }
 	}
-	return { read: () => request("GET"), save,
+	const history = {
+		list: () => request("GET", undefined, { path: HISTORY_PATH }),
+		read: (snapshotId) => request("GET", undefined,
+			{ path: HISTORY_PATH, query: `&snapshotId=${encodeURIComponent(snapshotId)}` }),
+		restore: (snapshotId) => request("POST", { documentId: boot.documentId, snapshotId }, { path: HISTORY_PATH }),
+	};
+	return { read: () => request("GET"), save, history,
 		observeDisk, startObserving, stopObserving };
 }

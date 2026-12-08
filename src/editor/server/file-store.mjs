@@ -22,7 +22,7 @@ function sourceMetadata(source) {
 }
 
 /** Read/write exact indexed files with revision checks and same-directory replacement. */
-export function createFileStore({ index, fs = defaultFs, validateCandidate, onSaved = () => {} } = {}) {
+export function createFileStore({ index, fs = defaultFs, validateCandidate, onSaved = () => {}, history } = {}) {
 	if (!index || typeof validateCandidate !== "function") {
 		throw new TypeError("File store needs an index and candidate validator");
 	}
@@ -69,7 +69,13 @@ export function createFileStore({ index, fs = defaultFs, validateCandidate, onSa
 		}
 		await validateCandidate({ originalSource: current.source, candidateSource: source,
 			record: { ...record, projectRoot: index.projectRoot } });
+		return writeSource({ documentId, requestId, record, current, source, reason: "save" });
+	}
 
+	/** Atomically replace the file after keeping a snapshot of what is being overwritten. */
+	async function writeSource({ documentId, requestId, record, current, source, reason }) {
+		// Keeps edits made outside the editor recoverable. A history failure never blocks a save.
+		await history?.record({ documentId, source: current.source, reason: "before-overwrite" });
 		const tempPath = join(dirname(record.path), `.${basename(record.path)}.${randomUUID()}.tmp`);
 		let handle;
 		try {
@@ -92,19 +98,39 @@ export function createFileStore({ index, fs = defaultFs, validateCandidate, onSa
 			throw mapIoError(error);
 		}
 		const result = { documentId, requestId, revision: hash(Buffer.from(source, "utf8")), unchanged: false };
+		await history?.record({ documentId, source, reason });
 		await onSaved({ ...result, record });
 		return result;
 	}
 
-	function saveDocument(request) {
-		const key = request?.documentId;
+	async function restoreOne({ documentId, snapshotId }) {
+		if (!history) throw serviceError(404, "history_unavailable", "Version history is not enabled");
+		const record = await index.resolve(documentId);
+		const snapshot = await history.read(documentId, snapshotId);
+		try { createSourceDocument(snapshot.source); }
+		catch { throw serviceError(422, "invalid_snapshot", "That version has invalid MDX or frontmatter"); }
+		const current = await readCurrent(record);
+		if (current.source === snapshot.source) {
+			return { documentId, snapshotId, revision: current.revision, unchanged: true };
+		}
+		// Restoring is reversible: the current text is snapshotted before it is replaced.
+		await history.record({ documentId, source: current.source, reason: "before-restore" });
+		const saved = await writeSource({ documentId, requestId: `restore:${snapshotId}`, record, current,
+			source: snapshot.source, reason: "restore" });
+		return { documentId, snapshotId, revision: saved.revision, unchanged: false };
+	}
+
+	function enqueue(key, task) {
 		const pending = queues.get(key) ?? Promise.resolve();
-		const result = pending.catch(() => {}).then(() => saveOne(request));
+		const result = pending.catch(() => {}).then(task);
 		queues.set(key, result);
 		const clear = () => { if (queues.get(key) === result) queues.delete(key); };
 		result.then(clear, clear);
 		return result;
 	}
 
-	return { readDocument, saveDocument };
+	const saveDocument = (request) => enqueue(request?.documentId, () => saveOne(request));
+	const restoreSnapshot = (request) => enqueue(request?.documentId, () => restoreOne(request ?? {}));
+
+	return { readDocument, saveDocument, restoreSnapshot };
 }

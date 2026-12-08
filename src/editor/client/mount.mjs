@@ -301,6 +301,17 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		reloadPage();
 	}
 
+	// Restoring replaces the file, so every pending edit must reach the disk first.
+	async function flushBeforeRestore() {
+		const live = session.snapshot();
+		if (live.conflict || live.conversionError) return false;
+		if (live.dirty || live.inFlight || live.uncertain) {
+			try { await session.retry(); } catch { return false; }
+		}
+		const after = session.snapshot();
+		return !after.dirty && !after.inFlight && !after.uncertain && !after.conflict && !after.error;
+	}
+
 	const autoResolving = Boolean(state.conflict) && settledConflict !== state.conflict.revision;
 	const dockState = autoResolving || state.resolving
 		? { ...state, conflict: null, error: null, status: "Updating from disk" }
@@ -310,6 +321,12 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		React.createElement(EditorDock, { previewUrl: boot.document.previewUrl, state: dockState, recovery, discarded,
 			protectedWarning, onRestoreRecovery: restoreRecovery,
 			...assist.dock,
+			historyProps: {
+				history: transportRef.current.history,
+				getCurrentSource: () => session.snapshot().source,
+				beforeRestore: flushBeforeRestore,
+				onRestored: reloadPage,
+			},
 			onClearDiscarded: (candidate) => {
 				session.clearDiscardedCopy(candidate);
 				setDiscarded(session.discardedCopies());

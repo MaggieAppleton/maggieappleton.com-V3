@@ -16,6 +16,11 @@ export function localWritingEditor() {
 					entrypoint: new URL("./routes/document.js", import.meta.url),
 					prerender: false,
 				});
+				injectRoute({
+					pattern: "/_editor/api/history",
+					entrypoint: new URL("./routes/history.js", import.meta.url),
+					prerender: false,
+				});
 				for (const path of ["judge", "generate", "citations", "sidecar", "status"]) {
 					injectRoute({
 						pattern: `/_editor/api/assist/${path}`,
