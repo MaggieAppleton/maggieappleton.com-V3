@@ -346,6 +346,22 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		return !after.dirty && !after.inFlight && !after.uncertain && !after.conflict && !after.error;
 	}
 
+	// A save just started by typing can still be settling when the writer clicks Checkpoint.
+	async function flushBeforeCheckpoint() {
+		if (!(await flushBeforeRestore())) {
+			const live = session.snapshot();
+			if (live.conflict || live.conversionError || live.error) return false;
+			for (let attempt = 0; attempt < 20; attempt++) {
+				await new Promise((resolve) => setTimeout(resolve, 150));
+				const after = session.snapshot();
+				if (after.conflict || after.conversionError || after.error) return false;
+				if (!after.dirty && !after.inFlight && !after.uncertain) return true;
+			}
+			return false;
+		}
+		return true;
+	}
+
 	const autoResolving = Boolean(state.conflict) && settledConflict !== state.conflict.revision;
 	const dockState = autoResolving || state.resolving
 		? { ...state, conflict: null, error: null, status: "Updating from disk" }
@@ -357,7 +373,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 			...assist.dock,
 			checkpointProps: {
 				commit: (message) => transportRef.current.checkpoint(message),
-				flush: flushBeforeRestore,
+				flush: flushBeforeCheckpoint,
 				defaultMessage: () => `Checkpoint: ${metadata.title || document.querySelector(".title-container h1")?.textContent?.trim() || boot.documentId}`,
 			},
 			historyProps: {
