@@ -1,0 +1,30 @@
+.editor-lock-notice {
+	position: fixed;
+	z-index: 40;
+	top: 56px;
+	left: 50%;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	max-width: calc(100vw - 32px);
+	transform: translateX(-50%);
+	border: 1px solid #343841;
+	border-radius: 999px;
+	padding: 6px 6px 6px 16px;
+	background: #13151a;
+	box-shadow: 0 4px 12px rgb(19 21 26 / 30%);
+	color: white;
+	font: 400 14px/1.4 var(--font-sans);
+}
+.editor-lock-notice strong { font-weight: 700; white-space: nowrap; }
+.editor-lock-notice span { color: rgb(255 255 255 / 70%); }
+.editor-lock-notice button {
+	border: 0;
+	border-radius: 999px;
+	padding: 0.42rem 0.8rem;
+	background: white;
+	color: #13151a;
+	font: 600 14px/1.2 var(--font-sans);
+	white-space: nowrap;
+	cursor: pointer;
+}

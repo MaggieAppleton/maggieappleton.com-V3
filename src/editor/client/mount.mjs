@@ -13,6 +13,8 @@ import { createExportScheduler } from "./export-scheduler.mjs";
 import { sourceForBrowserBackup } from "./backup-source.mjs";
 import { EditorDock, MountFailureDock } from "./editor-dock.mjs";
 import { useWritingMarkers } from "./marker-jump.mjs";
+import { createDocumentLock } from "./document-lock.mjs";
+import { LockNotice, useLockState } from "./LockNotice.mjs";
 import { useAssistWorkspace } from "../assist/client/useAssistWorkspace.mjs";
 import "tippy.js/dist/tippy.css";
 import "../../components/mdx/tooltip-theme.css";
@@ -38,7 +40,7 @@ function parses(source) {
 	catch { return false; }
 }
 
-function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
+function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock }) {
 	const editorRef = useRef(null);
 	const [adapterState, setAdapterState] = useState({ adapter: initialAdapter, key: "initial" });
 	const adapter = adapterState.adapter;
@@ -279,6 +281,30 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 			element?.toggleAttribute("inert", locked);
 		}
 	}
+	// One writable tab per document. Handing off saves first, or keeps a verified
+	// browser copy that the next tab offers; otherwise this tab keeps writing.
+	const lockState = useLockState(lock);
+	useEffect(() => {
+		lock.setHandoff(async () => {
+			lockWriting(true);
+			flushExport();
+			if (await flushBeforeRestore() || session.prepareToLeave()) {
+				transportRef.current.stopObserving();
+				session.dispose();
+				return { ok: true };
+			}
+			lockWriting(false);
+			return { ok: false, reason: "The other tab couldn’t save its writing. Switch to it and save first." };
+		});
+		return () => lock.dispose();
+	}, []);
+	useEffect(() => {
+		const writable = lockState.mode === "owner";
+		lockWriting(!writable);
+		if (writable) transportRef.current.startObserving();
+		else transportRef.current.stopObserving();
+	}, [lockState.mode]);
+
 	async function saveResolution(source) {
 		lockWriting(true);
 		try {
@@ -377,6 +403,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		: state;
 
 	return React.createElement(RenderedRegionContext.Provider, { value: adapter.registry },
+		React.createElement(LockNotice, { state: lockState, onTakeOver: () => lock.takeOver(() => location.reload()) }),
 		React.createElement(EditorDock, { previewUrl: boot.document.previewUrl, state: dockState, recovery, discarded,
 			protectedWarning, onRestoreRecovery: restoreRecovery, markers,
 			...assist.dock,
@@ -457,9 +484,11 @@ export function mountWritingEditor() {
 	staging.id = "local-editor-staging";
 	while (original.firstChild) staging.append(original.firstChild);
 	document.body.append(staging);
-	createRoot(original).render(React.createElement(WritingEditor, {
-		article: original, adapter, boot, metadata,
-	}));
+	// Claim the document before the editor appears, so a second tab is never briefly writable.
+	const lock = createDocumentLock({ worktreeId: boot.document.worktreeId, documentId: boot.documentId });
+	void lock.start().then(() => createRoot(original).render(React.createElement(WritingEditor, {
+		article: original, adapter, boot, metadata, lock,
+	})));
 	const body = () => original.querySelector('[contenteditable="true"], [contenteditable="plaintext-only"]');
 	const observer = new MutationObserver(() => {
 		const element = body();
