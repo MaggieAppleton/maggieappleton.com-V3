@@ -9,10 +9,11 @@ import { remarkLongBlockquote } from "./src/plugins/remark-long-blockquote";
 import { localWritingEditor } from "./src/editor/integration.mjs";
 import { remarkSourceMarkers } from "./src/editor/rendering/remark-source-markers.mjs";
 import { fileURLToPath } from "node:url";
+import { realpathSync } from "node:fs";
 
 // Anchored to this checkout: a dev server running inside .lane/trees/<name>
 // must still watch its own files.
-const projectGlob = fileURLToPath(new URL(".", import.meta.url)).replace(/[()[\]{}*?!+@]/g, "\\$&");
+const projectGlob = `${realpathSync(fileURLToPath(new URL(".", import.meta.url)))}/`.replace(/[()[\]{}*?!+@]/g, "\\$&");
 
 // https://astro.build/config
 export default defineConfig({
