@@ -4,14 +4,15 @@ import {
 	realmPlugin, useCellValues, usePublisher, viewMode$,
 } from "@mdxeditor/editor";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext.js";
-import { $createHeadingNode, $isHeadingNode } from "@lexical/rich-text";
+import { $createHeadingNode, $isHeadingNode, $isQuoteNode } from "@lexical/rich-text";
 import { $createParagraphNode, $getSelection, $isRangeSelection, $isTextNode } from "lexical";
-import { LinkSimple, TextB, TextHOne, TextHThree, TextHTwo, TextItalic } from "@phosphor-icons/react";
+import { LinkSimple, QuotesIcon, TextB, TextHOne, TextHThree, TextHTwo, TextItalic } from "@phosphor-icons/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Button, ButtonGroup } from "./link-menu-controls.mjs";
 import { WritingJsxNode } from "./writing-jsx-node.mjs";
+import { $quoteOf, $unwrapQuotes, $wrapInQuote } from "./quote-blocks.mjs";
 
 const h = React.createElement;
 const MENU_WIDTH = 228;
@@ -42,19 +43,41 @@ function isEditableText(node) {
 	return true;
 }
 
+// A paragraph or heading, at the top level or directly inside a quote.
+function blockOf(node) {
+	const top = node.getTopLevelElement();
+	if (!$isQuoteNode(top)) return top;
+	if ($isQuoteNode(node)) return node;
+	let block = node;
+	while (block.getParent() && !$isQuoteNode(block.getParent())) block = block.getParent();
+	// Text typed after the "> " shortcut sits straight in the quote.
+	return ["paragraph", "heading"].includes(block.getType()) ? block : top;
+}
+
+const isBlock = (block) => ["paragraph", "heading", "quote"].includes(block?.getType()) || isIntroParagraph(block);
+
+function caretDetails(selection) {
+	const node = selection.anchor.getNode();
+	if (!$quoteOf(node) || ($isTextNode(node) && !isEditableText(node))) return null;
+	return { caret: true, quote: true, signature: `${selection.anchor.key}:${selection.anchor.offset}` };
+}
+
 function selectionDetails(selection) {
-	if (!$isRangeSelection(selection) || selection.isCollapsed() || !selection.getTextContent().trim()) return null;
+	if (!$isRangeSelection(selection)) return null;
+	if (selection.isCollapsed()) return caretDetails(selection);
+	if (!selection.getTextContent().trim()) return null;
 	const nodes = selection.getNodes();
 	const textNodes = nodes.filter($isTextNode);
-	if (!textNodes.length || nodes.some((node) => !["text", "editor-drop-cap", "link", "paragraph", "heading", "root"]
+	if (!textNodes.length || nodes.some((node) => !["text", "editor-drop-cap", "link", "paragraph", "heading", "quote", "root"]
 		.includes(node.getType()) && !isIntroParagraph(node))) return null;
 	const blocks = new Set();
 	for (const node of nodes) {
 		if ($isTextNode(node) && !isEditableText(node)) return null;
-		const block = node.getTopLevelElement();
-		if (block && (["paragraph", "heading"].includes(block.getType()) || isIntroParagraph(block))) {
-			blocks.add(block);
-		} else if (node.getType() !== "root") return null;
+		if (node.getType() === "root") continue;
+		const block = blockOf(node);
+		if (!isBlock(block)) return null;
+		// A quote is listed alongside its paragraphs; only its paragraphs count.
+		if (!$isQuoteNode(node)) blocks.add(block);
 	}
 	const heading = [...blocks].map((block) => $isHeadingNode(block) ? block.getTag() : null);
 	const activeHeading = heading.length && heading.every((tag) => tag === heading[0]) ? heading[0] : null;
@@ -63,8 +86,19 @@ function selectionDetails(selection) {
 		bold: textNodes.every((node) => node.hasFormat("bold")),
 		italic: textNodes.every((node) => node.hasFormat("italic")),
 		heading: activeHeading,
-		headingDisabled: nodes.some(isWithinIntroParagraph),
+		headingDisabled: nodes.some(isWithinIntroParagraph) || [...blocks].some($isQuoteNode),
+		quote: [...blocks].every((block) => $quoteOf(block)),
 	};
+}
+
+function caretRectangle(native) {
+	const range = native.rangeCount ? native.getRangeAt(0) : null;
+	const rect = range?.getClientRects()[0] ?? range?.getBoundingClientRect();
+	if (rect && rect.height) return { top: rect.top, left: rect.left, width: 0, height: rect.height };
+	const element = native.anchorNode?.nodeType === Node.ELEMENT_NODE
+		? native.anchorNode : native.anchorNode?.parentElement;
+	const box = element?.getBoundingClientRect();
+	return box ? { top: box.top, left: box.left, width: 0, height: Math.min(box.height, 32) } : null;
 }
 
 function menuPosition(rect, menuWidth = MENU_WIDTH) {
@@ -99,6 +133,8 @@ function SelectionMenu() {
 	const dismissed = useRef(null);
 	const lastSignature = useRef(null);
 	const frame = useRef(null);
+	// The caret-only Quote button waits while writing, so it never covers the line above.
+	const typing = useRef(false);
 
 	const refresh = useCallback(() => {
 		if (readOnly || viewMode !== "rich-text" || linkState.type !== "inactive") {
@@ -132,12 +168,29 @@ function SelectionMenu() {
 			setMenu(null);
 			return;
 		}
+		if (details.caret && typing.current) {
+			setMenu(null);
+			return;
+		}
 		if (details.signature !== lastSignature.current) dismissed.current = null;
 		lastSignature.current = details.signature;
 		if (dismissed.current === details.signature) return;
-		const rect = editor.getEditorState().read(() => getSelectionRectangle(editor));
+		const rect = details.caret ? caretRectangle(native)
+			: editor.getEditorState().read(() => getSelectionRectangle(editor));
 		setMenu(rect ? { ...details, ...menuPosition(rect, menuRef.current?.offsetWidth) } : null);
 	}, [activeEditor, editor, linkState.type, readOnly, viewMode]);
+
+	useEffect(() => {
+		const navigation = /^(?:Arrow|Home|End|Page|Shift|Meta|Control|Alt|Escape)/u;
+		function keydown(event) { typing.current = !navigation.test(event.key) && !event.metaKey && !event.ctrlKey; }
+		function pointerdown() { typing.current = false; }
+		document.addEventListener("keydown", keydown, true);
+		document.addEventListener("pointerdown", pointerdown, true);
+		return () => {
+			document.removeEventListener("keydown", keydown, true);
+			document.removeEventListener("pointerdown", pointerdown, true);
+		};
+	}, []);
 
 	useEffect(() => {
 		function schedule() {
@@ -198,19 +251,29 @@ function SelectionMenu() {
 		if (toggle) props["aria-pressed"] = active;
 		return h(Button, props, h(Icon, { size: 17, weight: active ? "bold" : "regular", "aria-hidden": true }));
 	}
+	function toggleQuote() {
+		editor.update(() => {
+			const selection = $getSelection();
+			if (!$isRangeSelection(selection)) return;
+			if (menu.quote) $unwrapQuotes(selection);
+			else $wrapInQuote(selection);
+		});
+	}
 	function toggleHeading(tag) {
 		convertBlocks(() => menu.heading === tag ? $createParagraphNode() : $createHeadingNode(tag));
 	}
 	return createPortal(h("div", {
 		ref: menuRef, className: "local-selection-menu", style: { left: menu.left, top: menu.top },
 		"data-testid": "selection-menu",
-	}, h(ButtonGroup, { "aria-label": "Selection formatting" },
-		button("Bold", TextB, menu.bold, () => applyFormat("bold")),
+	}, h(ButtonGroup, { "aria-label": "Selection formatting" }, menu.caret
+		? button("Quote", QuotesIcon, true, toggleQuote)
+		: [button("Bold", TextB, menu.bold, () => applyFormat("bold")),
 		button("Italic", TextItalic, menu.italic, () => applyFormat("italic")),
 		button("Link", LinkSimple, false, () => { setMenu(null); openLink(); }, false),
 		button("Heading 1", TextHOne, menu.heading === "h1", () => toggleHeading("h1"), true, menu.headingDisabled),
 		button("Heading 2", TextHTwo, menu.heading === "h2", () => toggleHeading("h2"), true, menu.headingDisabled),
 		button("Heading 3", TextHThree, menu.heading === "h3", () => toggleHeading("h3"), true, menu.headingDisabled),
+		button("Quote", QuotesIcon, menu.quote, toggleQuote, true, menu.headingDisabled)],
 		h("span", { className: "local-selection-word-finder" }))), root);
 }
 

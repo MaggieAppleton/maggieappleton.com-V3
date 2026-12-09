@@ -7,6 +7,7 @@ import {
 	DROP_COMMAND, FORMAT_TEXT_COMMAND, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, PASTE_COMMAND,
 	REMOVE_TEXT_COMMAND,
 } from "lexical";
+import { $paragraphAtQuoteStart } from "./quote-blocks.mjs";
 
 const isProtectedNode = (node) => node?.getType?.() === "protected-source";
 
@@ -77,6 +78,8 @@ export function ProtectedEditGuard() {
 		function guard(command, direction) {
 			cleanups.push(editor.registerCommand(command, (event) => {
 				const backward = typeof direction === "function" ? direction(event) : direction;
+				// Backspace there unwraps the quote (quote-blocks.mjs) and leaves the block before it alone.
+				if (command === KEY_BACKSPACE_COMMAND && $paragraphAtQuoteStart($getSelection())) return false;
 				if (!wouldTouchProtected(backward)) return false;
 				event?.preventDefault?.();
 				reportBlocked();

@@ -266,12 +266,32 @@ function renderChildren(node, entry, ledger, renderNode) {
 	return text;
 }
 
+function blockquoteDepth(id, ledger) {
+	let depth = 0;
+	for (let entry = ledger.nodes.get(id); entry; entry = ledger.nodes.get(entry.parentId)) {
+		if (entry.type === "blockquote") depth++;
+	}
+	return depth;
+}
+
 function renderBody(document, body) {
 	const { ledger } = document;
 	reconcileIdentities(body, ledger);
 	assertProtectedRegions(body, ledger);
+	const stack = [];
 	function renderNode(node, position) {
-		const source = renderNodeSource(node, position);
+		const parent = stack.at(-1);
+		stack.push(node);
+		let source;
+		try { source = renderNodeSource(node, position); } finally { stack.pop(); }
+		const entry = ledger.nodes.get(identityOf(node));
+		if (entry && parent && entry.parentId !== identityOf(parent)) {
+			// Authored source of a node moved out of a blockquote keeps its "> "
+			// continuation markers; drop one per quote level it left.
+			const levels = blockquoteDepth(entry.parentId, ledger)
+				- stack.filter((ancestor) => ancestor.type === "blockquote").length;
+			for (let level = 0; level < levels; level++) source = source.replace(/\n([ \t]*)>[ \t]?/gu, "\n$1");
+		}
 		return node.type === "paragraph" ? guardParagraphStart(source) : source;
 	}
 	function renderNodeSource(node, position) {
