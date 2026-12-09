@@ -1,6 +1,6 @@
 ---
 title: "Speculative Design in Unreasonable Times"
-description: "Why every designer needs a speculative practice while AI capabilities move this fast, and three theories GitHub Next is betting on: thick interfaces for complex problems, graduating out of chat threads, and malleable software"
+description: "Why every designer needs a speculative practice while AI capabilities move this fast"
 type: "talk"
 growthStage: "budding"
 topics: ["Design", "Artificial Intelligence", "Speculative Design", "Tools for Thought", "End-User Programming"]
@@ -15,7 +15,7 @@ import slideImages from "../../data/talks/unreasonable-times.json";
 
 <IntroParagraph>I gave a talk at LGTM, GitHub's internal design conference, about what it means to do design when AI capabilities are shifting faster than our design cycles. Any idea anchored on today's limits has a short shelf life, so I argued that every designer – not only those of us on labs teams – needs to take on some of the habits of speculative design.</IntroParagraph>
 
-The first half is a practical toolkit: collecting weak signals, reasoning through second and third order effects, playing with ideas by inverting, splitting, and exaggerating them, writing your theories down, and prototyping a lot. The second half runs that method on our own field and shares three theories we're currently betting on at [GitHub Next](https://githubnext.com): that solving complex problems requires thicker, more sophisticated interfaces than chat (illustrated by our planning prototype [Chopin](https://githubnext.com/projects/chopin) and GitHub's Noodles), that we'll need to graduate out of managing individual chat threads (which led to [Hive](https://hive.githubnext.com)), and that software will become malleable enough for everyone to have their own version of it.
+The first half is a practical toolkit for speculating well. The second half turns it on our own field, with three theories we're betting on at [GitHub Next](https://githubnext.com): complex problems need thicker interfaces than chat, we'll graduate out of managing individual chat threads, and software will become malleable enough for everyone to have their own version.
 
 <ScrollyTalkSection images={slideImages} revealSrc="/talk-decks/unreasonable-times">
 
@@ -29,7 +29,7 @@ I've been working at GitHub Next for a little over a year now.
 
 <div data-slide="1" data-source-slide="github-next" data-fragment="-1">
 
-If you don't know about GitHub Next, we are GitHub's R&D or labs team.
+If you don't know about [GitHub Next](https://githubnext.com), we are GitHub's R&D or labs team.
 
 It is our job to think about the riskier bets that GitHub could be making beyond normal product horizons, or sensible things that the rest of the org might already be doing.
 
@@ -101,7 +101,7 @@ It's 725 times cheaper to do the same token work now than it was 18 months ago.
 
 <div data-slide="10" data-source-slide="slide-1-6" data-fragment="-1">
 
-And of course, we're seeing them get faster. Output speed is going up. It's now almost five and a half times faster than it was a year ago to get the same number of tokens.
+And of course, we're seeing them get faster. [Output speed](https://artificialanalysis.ai/trends) is going up. It's now almost five and a half times faster than it was a year ago to get the same number of tokens.
 
 And then the time a model takes per task is down, about eight times quicker from July of this year to October.
 
@@ -183,7 +183,7 @@ I want to talk to you about some practical speculative design tools that I perso
 
 <div data-slide="20" data-source-slide="spec-design-def" data-fragment="-1">
 
-Speculative design, if you've never heard that term before, is a practice that comes more from the product design world.
+[Speculative design](https://en.wikipedia.org/wiki/Speculative_design), if you've never heard that term before, is a practice that comes more from the product design world.
 
 It's not really about trying to predict the future. It's about trying to draw threads out of the future and make them feel tangible and specific enough to debate and test out.
 
@@ -227,7 +227,7 @@ I think if you're not, you're sort of missing out on a lot of important signals.
 
 <div data-slide="25" data-source-slide="s-aob35f" data-fragment="-1">
 
-Here's an example. Flo made this global keyboard shortcut that summarises what's on his screen in 100 milliseconds using a local Cerebras model.
+Here's an example. Flo made this global keyboard shortcut that summarises what's on his screen in 100 milliseconds using a local [Cerebras](https://www.cerebras.ai) model.
 
 That felt like a signal to me: wow, that's a new way of using agents that's quite different.
 
@@ -235,7 +235,7 @@ That felt like a signal to me: wow, that's a new way of using agents that's quit
 
 <div data-slide="26" data-source-slide="ft-43" data-fragment="-1">
 
-In the same week, I saw Google release Gemma, which is a fully local multimodal model that can read images and video and audio.
+In the same week, I saw Google release [Gemma](https://deepmind.google/models/gemma/embeddinggemma/), which is a fully local multimodal model that can read images and video and audio.
 
 It runs locally on your Mac, and it can search through everything you've seen. You can say, "Find me a video of a zebra I saw three weeks ago," and it'll find it. That's crazy. And it's also open source.
 
