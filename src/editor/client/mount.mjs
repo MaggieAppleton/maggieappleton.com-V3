@@ -13,6 +13,8 @@ import { createExportScheduler } from "./export-scheduler.mjs";
 import { sourceForBrowserBackup } from "./backup-source.mjs";
 import { EditorDock, MountFailureDock } from "./editor-dock.mjs";
 import { useWritingMarkers } from "./marker-jump.mjs";
+import { createDocumentLock } from "./document-lock.mjs";
+import { LockNotice, useLockState } from "./LockNotice.mjs";
 import { useAssistWorkspace } from "../assist/client/useAssistWorkspace.mjs";
 import "tippy.js/dist/tippy.css";
 import "../../components/mdx/tooltip-theme.css";
@@ -32,13 +34,14 @@ function plainTextField(element, label, onChange) {
 }
 
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
+const HISTORY_KEEP_TIMEOUT = 5000;
 
 function parses(source) {
 	try { createSourceDocument(source); return true; }
 	catch { return false; }
 }
 
-function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
+function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock }) {
 	const editorRef = useRef(null);
 	const [adapterState, setAdapterState] = useState({ adapter: initialAdapter, key: "initial" });
 	const adapter = adapterState.adapter;
@@ -240,7 +243,9 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 	}, [adapterState.key]);
 
 	article.dataset.editorLive = "true";
-	function restoreRecovery(candidate) {
+	async function restoreRecovery(candidate) {
+		// The text on screen goes to History before a browser copy replaces it.
+		await keepInHistory(browserCopy(session.snapshot()), "pre-restore");
 		try {
 			const recoveredAdapter = createRecoveryAdapter({ candidate,
 				originalSource: boot.document.source, originalRegistry: originalRegistry.current });
@@ -274,11 +279,50 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		catch { /* Scroll position is a convenience. */ }
 		location.reload();
 	}
+	/**
+	 * Before the page replaces what's on screen, History keeps that text (once:
+	 * text already kept is skipped). Resolves false if History didn't answer.
+	 */
+	async function keepInHistory(source, reason = "pre-reload") {
+		if (typeof source !== "string") return false;
+		let timer;
+		try {
+			await Promise.race([transportRef.current.history.keep(source, reason), new Promise((_, reject) => {
+				timer = setTimeout(() => reject(new Error("History did not answer")), HISTORY_KEEP_TIMEOUT);
+			})]);
+			return true;
+		} catch { return false; }
+		finally { clearTimeout(timer); }
+	}
 	function lockWriting(locked) {
 		for (const element of [article, document.querySelector(".title-container")]) {
 			element?.toggleAttribute("inert", locked);
 		}
 	}
+	// One writable tab per document. Handing off saves first, or keeps a verified
+	// browser copy that the next tab offers; otherwise this tab keeps writing.
+	const lockState = useLockState(lock);
+	useEffect(() => {
+		lock.setHandoff(async () => {
+			lockWriting(true);
+			flushExport();
+			if (await flushBeforeRestore() || session.prepareToLeave()) {
+				transportRef.current.stopObserving();
+				session.dispose();
+				return { ok: true };
+			}
+			lockWriting(false);
+			return { ok: false, reason: "The other tab couldn’t save its writing. Switch to it and save first." };
+		});
+		return () => lock.dispose();
+	}, []);
+	useEffect(() => {
+		const writable = lockState.mode === "owner";
+		lockWriting(!writable);
+		if (writable) transportRef.current.startObserving();
+		else transportRef.current.stopObserving();
+	}, [lockState.mode]);
+
 	async function saveResolution(source) {
 		lockWriting(true);
 		try {
@@ -306,15 +350,28 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 			setProtectedWarning("The file on disk has an MDX syntax error. Fix it there and the editor will catch up, or keep your edits here.");
 			return settle();
 		}
-		if (!live.dirty && !live.uncertain && conflict.base === undefined && live.source === live.baseSource) {
+		const mergeOrSettle = (current) => {
+			const base = conflict.base !== undefined ? conflict.base : current.baseSource;
+			const merged = typeof base === "string" ? mergeSources(base, current.source, conflict.source) : null;
+			if (!merged?.clean) return settle();
+			void saveResolution(merged.source).then((saved) => { if (!saved) settle(); });
+		};
+		const clean = (current) => !current.dirty && !current.uncertain && conflict.base === undefined
+			&& current.source === current.baseSource;
+		if (!clean(live)) return mergeOrSettle(live);
+		// Even saved text is kept in History before the disk version replaces it,
+		// in case the outside change was a mistake (an older copy written back).
+		void keepInHistory(live.source).then((kept) => {
+			const current = session.snapshot();
+			if (current.conflict !== conflict) return;
+			if (!kept) {
+				setProtectedWarning("The file changed on disk, but History couldn’t keep your text first, so the editor hasn’t reloaded. Copy your text, then reload.");
+				return settle();
+			}
+			if (!clean(current)) return mergeOrSettle(current);
 			session.acceptDisk(conflict);
 			reloadPage();
-			return;
-		}
-		const base = conflict.base !== undefined ? conflict.base : live.baseSource;
-		const merged = typeof base === "string" ? mergeSources(base, live.source, conflict.source) : null;
-		if (!merged?.clean) return settle();
-		void saveResolution(merged.source).then((saved) => { if (!saved) settle(); });
+		});
 	}, [state.conflict, state.resolving, Boolean(state.inFlight), settledConflict]);
 
 	function keepMine() {
@@ -331,9 +388,12 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		void saveResolution(resolved);
 	}
 
-	function acceptDisk(backupPrepared) {
+	async function acceptDisk(backupPrepared) {
 		const live = session.snapshot();
 		if (!live.conflict) return;
+		// The version not kept also goes to History, beside the browser copy.
+		await keepInHistory(browserCopy(live));
+		if (session.snapshot().conflict !== live.conflict) return;
 		try {
 			// A stored browser copy, or a copy the writer made, must exist first.
 			session.acceptDisk(live.conflict, { requireArchive: !backupPrepared });
@@ -377,6 +437,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		: state;
 
 	return React.createElement(RenderedRegionContext.Provider, { value: adapter.registry },
+		React.createElement(LockNotice, { state: lockState, onTakeOver: () => lock.takeOver(() => location.reload()) }),
 		React.createElement(EditorDock, { previewUrl: boot.document.previewUrl, state: dockState, recovery, discarded,
 			protectedWarning, onRestoreRecovery: restoreRecovery, markers,
 			...assist.dock,
@@ -457,9 +518,11 @@ export function mountWritingEditor() {
 	staging.id = "local-editor-staging";
 	while (original.firstChild) staging.append(original.firstChild);
 	document.body.append(staging);
-	createRoot(original).render(React.createElement(WritingEditor, {
-		article: original, adapter, boot, metadata,
-	}));
+	// Claim the document before the editor appears, so a second tab is never briefly writable.
+	const lock = createDocumentLock({ worktreeId: boot.document.worktreeId, documentId: boot.documentId });
+	void lock.start().then(() => createRoot(original).render(React.createElement(WritingEditor, {
+		article: original, adapter, boot, metadata, lock,
+	})));
 	const body = () => original.querySelector('[contenteditable="true"], [contenteditable="plaintext-only"]');
 	const observer = new MutationObserver(() => {
 		const element = body();

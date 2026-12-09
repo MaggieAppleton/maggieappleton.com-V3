@@ -8,6 +8,12 @@ import { remarkWikiLink } from "./src/plugins/remark-wiki-link";
 import { remarkLongBlockquote } from "./src/plugins/remark-long-blockquote";
 import { localWritingEditor } from "./src/editor/integration.mjs";
 import { remarkSourceMarkers } from "./src/editor/rendering/remark-source-markers.mjs";
+import { fileURLToPath } from "node:url";
+import { realpathSync } from "node:fs";
+
+// Anchored to this checkout: a dev server running inside .lane/trees/<name>
+// must still watch its own files.
+const projectGlob = `${realpathSync(fileURLToPath(new URL(".", import.meta.url)))}/`.replace(/[()[\]{}*?!+@]/g, "\\$&");
 
 // https://astro.build/config
 export default defineConfig({
@@ -36,7 +42,9 @@ react(),
   vite: {
     server: {
       cors: false,
-      watch: { ignored: ["**/.local-writing-editor/**"] },
+      // Other threads' lane worktrees and build output must never trigger
+      // reloads or file events in the main dev server where Maggie writes.
+      watch: { ignored: ["**/.local-writing-editor/**", `${projectGlob}.lane/**`, `${projectGlob}.vercel/**`] },
     },
     optimizeDeps: {
       // The editor suppresses Vite reloads while a document is open. Prebundle

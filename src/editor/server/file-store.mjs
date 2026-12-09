@@ -22,7 +22,8 @@ function sourceMetadata(source) {
 }
 
 /** Read/write exact indexed files with revision checks and same-directory replacement. */
-export function createFileStore({ index, fs = defaultFs, validateCandidate, onSaved = () => {}, history } = {}) {
+export function createFileStore({ index, fs = defaultFs, validateCandidate, onSaved = () => {}, history,
+	assertWritable = () => {} } = {}) {
 	if (!index || typeof validateCandidate !== "function") {
 		throw new TypeError("File store needs an index and candidate validator");
 	}
@@ -74,6 +75,8 @@ export function createFileStore({ index, fs = defaultFs, validateCandidate, onSa
 
 	/** Atomically replace the file after keeping a snapshot of what is being overwritten. */
 	async function writeSource({ documentId, requestId, record, current, source, reason }) {
+		// A test copy (another worktree) refuses every content write unless explicitly allowed.
+		assertWritable();
 		// Keeps edits made outside the editor recoverable. A history failure never blocks a save.
 		await history?.record({ documentId, source: current.source, reason: "before-overwrite" });
 		const tempPath = join(dirname(record.path), `.${basename(record.path)}.${randomUUID()}.tmp`);

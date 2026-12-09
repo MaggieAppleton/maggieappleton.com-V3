@@ -4,7 +4,8 @@ import Layout from "../../layouts/Layout.astro";
 import PostLayout from "../../layouts/PostLayout.astro";
 import ProseWrapper from "../../components/layouts/ProseWrapper.astro";
 import { mdxComponents } from "../../components/mdx/component-map.mjs";
-import { editorServerConfig, getEditorServices } from "../server/runtime.mjs";
+import { editorServerConfig, getEditorCopy, getEditorServices } from "../server/runtime.mjs";
+import TestCopyBanner from "../rendering/TestCopyBanner.astro";
 import { EDITOR_SOURCE_FINGERPRINT, sourceFingerprint } from "../rendering/source-fingerprint.mjs";
 import { loadEditorEntries } from "./content-entries.mjs";
 
@@ -72,8 +73,10 @@ if (origin && documentId) {
 			record.collection, record.entryId, () => store.readDocument(documentId)));
 	} catch (error) { renderError = error.message; }
 }
+let copy = null;
+try { copy = await getEditorCopy(); } catch { /* Without git the banner below still says nothing false. */ }
 const bootstrap = origin
-	? JSON.stringify({ token, origin, documentId, document: documentRead,
+	? JSON.stringify({ token, origin, documentId, document: documentRead, copy,
 		// Browser tests shorten the idle wait; the writer gets the default.
 		autosaveIdleMs: Number(process.env.LOCAL_EDITOR_AUTOSAVE_IDLE_MS) || undefined,
 	}).replaceAll("<", "\\u003c")
@@ -92,6 +95,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
 	</Layout>
 ) : entry && Content && documentRead && !renderError ? (
 	<PostLayout frontmatter={entry.data} headings={headings} entry={entry} editorHmrGuard>
+		<TestCopyBanner copy={copy} />
 		<section aria-label="Writing editor" id="local-writing-editor">
 			<div id="local-editor-original">
 				<ProseWrapper><Content components={mdxComponents} /></ProseWrapper>
@@ -105,6 +109,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
 	</PostLayout>
 ) : (
 	<Layout title="Writing editor" desc="Local writing editor" editorHmrGuard>
+		<TestCopyBanner copy={copy} />
 		<section aria-label="Writing editor" id="local-writing-editor" class="editor-fallback">
 			{documentId ? (
 				<>

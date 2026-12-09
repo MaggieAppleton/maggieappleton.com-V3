@@ -306,7 +306,7 @@ export async function startFixturePreview(projectRoot, build, { timeout } = {}) 
  * Starts a development server for a fixture on its own loopback port.
  * Only this spawned process is stopped by the returned `stop` function.
  */
-export async function startFixtureServer(projectRoot, { timeout, port: requestedPort, autosaveIdleMs = 750 } = {}) {
+export async function startFixtureServer(projectRoot, { timeout, port: requestedPort, autosaveIdleMs = 750, env = {} } = {}) {
   if (requestedPort !== undefined) {
     assert.ok(Number.isInteger(requestedPort) && requestedPort > 0 && requestedPort < 65_536, "Fixture server port must be a valid TCP port");
     assert.ok(await portIsFree(requestedPort), `Fixture server port ${requestedPort} is already in use`);
@@ -324,7 +324,8 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
   const child = spawn(process.execPath, [await astroCliPath(projectRoot), "dev", "--ignore-lock", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: projectRoot,
     // Most specs check what lands on disk, so they autosave after a short pause.
-    env: { ...process.env, LOCAL_EDITOR_AUTOSAVE_IDLE_MS: String(autosaveIdleMs) },
+    // Fixtures are disposable copies outside git, which the editor refuses to save from by default.
+    env: { ...process.env, LOCAL_EDITOR_AUTOSAVE_IDLE_MS: String(autosaveIdleMs), EDITOR_ALLOW_WORKTREE_SAVES: "1", ...env },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });

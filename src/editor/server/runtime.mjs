@@ -3,8 +3,16 @@ import { createHistoryStore } from "./history-store.mjs";
 import { createCheckpointStore } from "./checkpoint-store.mjs";
 import { createFileStore } from "./file-store.mjs";
 import { assertPermittedSourceChange } from "./validate-document.mjs";
+import { assertCopyWritable, detectEditorCopy } from "./editor-copy.mjs";
 
 let servicesPromise;
+let copyPromise;
+
+/** Which checkout this server serves; a test copy shows a banner and refuses saves. */
+export function getEditorCopy() {
+	copyPromise ??= detectEditorCopy({ projectRoot: process.cwd() });
+	return copyPromise;
+}
 
 export function editorServerConfig() {
 	const origin = process.env.LOCAL_WRITING_EDITOR_ORIGIN;
@@ -20,8 +28,10 @@ export async function getEditorServices(loadEntries) {
 			const index = createDocumentIndex({ projectRoot: process.cwd(), loadEntries });
 			await index.refresh();
 			const history = createHistoryStore({ projectRoot: index.projectRoot });
-			return { index, history, checkpoints: createCheckpointStore({ index }),
-				store: createFileStore({ index, history, validateCandidate: assertPermittedSourceChange }) };
+			const copy = await getEditorCopy();
+			return { index, history, copy, checkpoints: createCheckpointStore({ index }),
+				store: createFileStore({ index, history, validateCandidate: assertPermittedSourceChange,
+					assertWritable: () => assertCopyWritable(copy) }) };
 		})();
 		servicesPromise.catch(() => { servicesPromise = undefined; });
 	}

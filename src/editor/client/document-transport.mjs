@@ -105,6 +105,9 @@ export function createDocumentTransport({ boot, onDisk, onReconnect }) {
 		read: (snapshotId) => request("GET", undefined,
 			{ path: HISTORY_PATH, query: `&snapshotId=${encodeURIComponent(snapshotId)}` }),
 		restore: (snapshotId) => request("POST", { documentId: boot.documentId, snapshotId }, { path: HISTORY_PATH }),
+		/** Keep on-screen text in History before the page replaces it; skipped when already kept. */
+		keep: (source, reason) => request("POST", { action: "keep", documentId: boot.documentId, source, reason },
+			{ path: HISTORY_PATH }),
 	};
 	const checkpoint = (message) => request("POST", { documentId: boot.documentId, message }, { path: CHECKPOINT_PATH });
 	/** Fire-and-forget save that may outlive the page; the browser backup covers a failure. */
