@@ -324,7 +324,8 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
   const child = spawn(process.execPath, [await astroCliPath(projectRoot), "dev", "--ignore-lock", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: projectRoot,
     // Most specs check what lands on disk, so they autosave after a short pause.
-    env: { ...process.env, LOCAL_EDITOR_AUTOSAVE_IDLE_MS: String(autosaveIdleMs) },
+    // Fixtures are disposable copies outside git, which the editor refuses to save from by default.
+    env: { ...process.env, LOCAL_EDITOR_AUTOSAVE_IDLE_MS: String(autosaveIdleMs), EDITOR_ALLOW_WORKTREE_SAVES: "1" },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });

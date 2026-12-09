@@ -36,7 +36,9 @@ react(),
   vite: {
     server: {
       cors: false,
-      watch: { ignored: ["**/.local-writing-editor/**"] },
+      // Other threads' lane worktrees and build output must never trigger
+      // reloads or file events in the main dev server where Maggie writes.
+      watch: { ignored: ["**/.local-writing-editor/**", "**/.lane/**", "**/.vercel/**"] },
     },
     optimizeDeps: {
       // The editor suppresses Vite reloads while a document is open. Prebundle
