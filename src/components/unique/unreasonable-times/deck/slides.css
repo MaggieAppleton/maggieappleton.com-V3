@@ -1,0 +1,977 @@
+/*
+Shared slide additions on top of talk.css, used by the editor canvas and the
+presentation: body text, real image/video media, custom HTML/SVG, and the
+theme layers (role colours, ground, marks and grain; values in css/theme.css).
+*/
+.reveal .body { font-family: var(--font-body); font-size: var(--slide-body-size, var(--body-size)); font-weight: var(--body-weight); line-height: var(--body-leading); letter-spacing: var(--body-tracking); font-variation-settings: var(--body-axes); color: var(--slide-fg, var(--ink)); max-width: 52ch; display: flex; flex-direction: column; gap: 16px; }
+.reveal .body p { margin: 0; }
+.reveal .body ul,
+.reveal .body ol { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: var(--list-gap, 8px); }
+/* Star bullet markers: match the slide's active jig mark shape, hang-indented cleanly on wrapped lines.
+   The star sits inline on the first line, centred on its x-height (vertical-align: 0.5ex less half the star),
+   so it stays level with the text in any body font or line height. slide.style.bulletSize sets its size. */
+.reveal section.theme .body ul { list-style: none; padding-left: 0; }
+.reveal section.theme .body ul li { position: relative; padding-left: var(--bullet-indent, 1.25em); }
+.reveal section.theme .body ul li::before {
+  --bullet: var(--slide-bullet-size, 0.6em);
+  content: "";
+  display: inline-block;
+  width: var(--bullet);
+  height: var(--bullet);
+  margin-left: calc(-1 * var(--bullet-indent, 1.25em));
+  margin-right: calc(var(--bullet-indent, 1.25em) - var(--bullet));
+  vertical-align: calc(0.5ex - var(--bullet) / 2);
+  background: var(--slide-small-mark, var(--slide-mark));
+  -webkit-mask: var(--mark-mask) center / contain no-repeat;
+  mask: var(--mark-mask) center / contain no-repeat;
+  transform: rotate(var(--mark-rot, 0deg));
+  transform-origin: 50% 50%;
+  pointer-events: none;
+}
+
+.reveal .media-frame { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.reveal .media-frame img,
+.reveal .media-frame video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; display: block; margin: 0; }
+
+/* Curated diagrams (assets/diagrams/*.svg) are inlined (js/slides.js, build.py) so their var(--diag-*, #walnut)
+   colours follow the deck: palette slots, role grounds, custom grounds, light or dark. Each SVG keeps its own
+   aspect ratio and fits its frame like an image. Opened on their own, the SVGs use their Walnut fallbacks. */
+.reveal .media-frame.diagram-svg > svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; margin: 0; overflow: visible; }
+.reveal section:is(.layout-media-bleed, .layout-media-overlay) .media-frame.diagram-svg > svg { max-width: none; max-height: none; }
+
+.reveal .custom-html { flex: 1 1 auto; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; }
+.reveal .custom-html > svg:only-child,
+.reveal .custom-html > img:only-child { max-width: 100%; max-height: 100%; }
+.reveal .custom-html > iframe { width: 100%; height: 100%; border: 0; background: transparent; }
+.card .custom-html > iframe { pointer-events: none; }
+
+/* --- Compositions ----------------------------------------------------------------------------------------------
+   Every non-divider section carries layout-<name> (js/slides.js layoutOf, build.py layout_of). Text sits in
+   .slide-copy; media is one .media / .media-frame / .custom-html, or a .media-pair for two-up. All in 1280x720. */
+.reveal .slide-copy { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.reveal .slide-copy > .body { margin-top: 4px; }
+/* Hidden text (hideText, Image, Bleed) stays readable to screen readers and as the canvas label. */
+.reveal .slide-copy.is-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; pointer-events: none;
+}
+.reveal .media.is-empty { opacity: 0.7; }
+
+/* Stack: copy upper left, media fills the rest. Text-only slides sit on the vertical centre. */
+.reveal .slides section.layout-stack.has-media { justify-content: flex-start; }
+
+/* Split: two columns, vertically centred; media fills its column's height. */
+.reveal .slides section.layout-split-right,
+.reveal .slides section.layout-split-left {
+  display: grid !important; grid-template-columns: minmax(0, var(--slide-split, 0.9fr)) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr);
+  column-gap: 56px; align-items: center;
+}
+/* --slide-split (slide.style.splitRatio) is the left column's share; the right column takes the rest. */
+.reveal .slides section.layout-split-left { grid-template-columns: minmax(0, var(--slide-split, 1.1fr)) minmax(0, 0.9fr); }
+.reveal section.layout-split-right > .slide-copy { grid-column: 1; grid-row: 1; }
+.reveal section.layout-split-left > .slide-copy { grid-column: 2; grid-row: 1; }
+.reveal section.layout-split-right > :is(.media, .media-frame, .custom-html) { grid-column: 2; grid-row: 1; }
+.reveal section.layout-split-left > :is(.media, .media-frame, .custom-html) { grid-column: 1; grid-row: 1; }
+.reveal section:is(.layout-split-right, .layout-split-left) > :is(.media, .media-frame, .custom-html) { align-self: stretch; height: 100%; min-height: 0; box-sizing: border-box; }
+.reveal section:is(.layout-split-right, .layout-split-left) .sub,
+.reveal section:is(.layout-split-right, .layout-split-left) .body { max-width: none; }
+
+/* Center: an editorial statement in the middle; media, if any, below it. */
+.reveal .slides section.layout-center { align-items: center; text-align: center; gap: 36px; }
+.reveal section.layout-center > .slide-copy { align-items: center; gap: 24px; }
+.reveal section.layout-center h1, .reveal section.layout-center h2 { max-width: 18ch; }
+.reveal section.layout-center .sub, .reveal section.layout-center .body { max-width: 38ch; }
+.reveal section.layout-center .body ul { text-align: left; }
+.reveal section.layout-center > :is(.media, .media-frame, .custom-html) { width: 100%; }
+
+/* Image: no text, media centred almost edge to edge on the slide's ground (match it with Match image). */
+.reveal .slides section.layout-media-only { padding: 40px 56px; align-items: stretch; }
+.reveal section.layout-media-only .media-frame :is(img, video) { border-radius: 12px; }
+
+/* Bleed: no text, media covers the whole slide. */
+.reveal .slides section.layout-media-bleed { padding: 0; gap: 0; }
+.reveal section.layout-media-bleed > :is(.media, .media-frame, .custom-html) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: 0; box-sizing: border-box; }
+.reveal section.layout-media-bleed > .media { border-width: 0; }
+.reveal section.layout-media-bleed .media-frame :is(img, video) { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: 0; }
+
+/* Overlay: edge-to-edge media behind live slide copy. */
+.reveal .slides section.layout-media-overlay { padding: 64px 80px; justify-content: flex-start; gap: 0; }
+.reveal section.layout-media-overlay > :is(.media, .media-frame, .custom-html) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: 0; box-sizing: border-box; z-index: 0; }
+.reveal section.layout-media-overlay > .media { border-width: 0; }
+.reveal section.layout-media-overlay .media-frame :is(img, video) { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: 0; }
+.reveal section.layout-media-overlay > .slide-copy:not(.is-hidden) { position: relative; z-index: 2; }
+
+/* Two-up: an optional compact header, then two media side by side. */
+.reveal .slides section.layout-two-up { justify-content: flex-start; }
+.reveal .slides section.layout-two-up.text-hidden { padding: 48px 56px; }
+.reveal section.layout-two-up > .slide-copy { gap: 12px; }
+.reveal .media-pair {
+  flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr);
+  gap: 32px; align-items: center; justify-items: center;
+}
+.reveal .media-pair > * { width: 100%; height: 100%; min-width: 0; min-height: 0; box-sizing: border-box; }
+
+/* Cards: open, borderless editorial grid built directly from Markdown lists ("Title — description").
+   Top-aligned by default so the headline anchors the top of the canvas with generous breathing room above the grid. */
+.reveal .slides section.layout-cards {
+  --cards-pad-top: 64px;
+  --cards-badge-size: 34px;
+  --cards-badge-gap: 28px;
+  --cards-title-indent: calc(var(--cards-badge-size) + var(--cards-badge-gap));
+  justify-content: flex-start;
+  padding-top: var(--cards-pad-top);
+  padding-bottom: 56px;
+}
+.reveal section.layout-cards > .slide-copy { width: 100%; gap: 14px; }
+.reveal .slides section.layout-cards:not(.has-media, .valign-center, .valign-bottom) > .slide-copy {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.reveal section.layout-cards .body:not(.box-w) { max-width: none; width: 100%; }
+.reveal .slides section.layout-cards .body {
+  font-size: var(--slide-body-size, 19px);
+}
+.reveal .slides section.layout-cards:not(.has-media, .valign-center, .valign-bottom) > .slide-copy > .body {
+  margin-top: auto;
+  margin-bottom: auto;
+  padding-top: 32px;
+  padding-bottom: 44px;
+}
+/* Align the headline (and optional subtitle) to the text axis beside the inline header star. */
+.reveal .slides section.theme.layout-cards.mark-free:not(.valign-center, .valign-bottom, .align-center, .align-right) > .slide-copy > :is(h2, .sub) {
+  margin-left: var(--cards-title-indent);
+}
+/* Place the slide's single .theme-mark.is-label inline to the left of the headline, aligned over the badge column. */
+.reveal .slides section.theme.layout-cards.mark-free.mark-shape-sawtooth .theme-mark.is-label { --mark-w: 28px; }
+.reveal .slides section.theme.layout-cards.mark-free.mark-shape-asterisk .theme-mark.is-label { --mark-w: 31.5px; }
+.reveal .slides section.theme.layout-cards.mark-free.mark-shape-print .theme-mark.is-label { --mark-w: 31px; }
+.reveal .slides section.theme.layout-cards.mark-free:not(.valign-center, .valign-bottom, .align-center, .align-right) .theme-mark.is-label {
+  left: calc(var(--slide-pad-x) + (var(--cards-badge-size) - var(--mark-w, 28px)) / 2);
+  top: calc(
+    var(--cards-pad-top)
+    + (var(--slide-title-size, var(--heading-content-size, 60px)) * var(--heading-content-leading, 1.06) - var(--mark-w, 28px)) / 2
+    - 2px
+  );
+}
+.reveal .slides section.theme.layout-cards.mark-free:not(.valign-center, .valign-bottom, .align-center, .align-right) .theme-mark.is-label:not(.has-box) {
+  width: var(--mark-w, 28px);
+}
+.reveal .slides section.layout-cards .body ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--list-gap, 48px);
+  row-gap: var(--list-gap, 50px);
+  width: 100%;
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  align-items: start;
+}
+.reveal .slides section.layout-cards .body ul[data-cards="1"] { grid-template-columns: minmax(0, 1fr); }
+.reveal .slides section.layout-cards .body ul[data-cards="2"],
+.reveal .slides section.layout-cards .body ul[data-cards="4"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--list-gap, 64px);
+}
+.reveal .slides section.layout-cards .body ul li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+/* Numbered editorial grid items: soft Accent 3 circular badge on the left, serif title + sans description to its right. */
+.reveal .slides section.layout-cards .body ul.is-numbered li {
+  display: grid;
+  grid-template-columns: var(--cards-badge-size) minmax(0, 1fr);
+  column-gap: var(--cards-badge-gap);
+  row-gap: 10px;
+  align-content: start;
+  align-items: start;
+}
+.reveal .slides section.theme.layout-cards .body ul.is-numbered li::before { display: none; }
+.reveal .slides section.layout-cards .body ul.is-numbered li .card-num { grid-column: 1; grid-row: 1; }
+.reveal .slides section.layout-cards .body ul.is-numbered li .card-title { grid-column: 2; grid-row: 1; }
+.reveal .slides section.layout-cards .body ul.is-numbered li .card-desc { grid-column: 2; grid-row: 2; }
+/* Unnumbered editorial grid items: quiet micro-star on the left, serif title + sans description filling the cell. */
+.reveal .slides section.theme.layout-cards .body ul:not(.is-numbered) li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 14px;
+  row-gap: 10px;
+  align-content: start;
+  align-items: start;
+}
+.reveal .slides section.theme.layout-cards .body ul:not(.is-numbered) li::before {
+  position: static;
+  grid-column: 1;
+  grid-row: 1;
+  width: 16px;
+  height: 16px;
+  margin-left: 0;
+  margin-right: 0;
+  vertical-align: baseline;
+  margin-top: 0.56em;
+  opacity: 0.92;
+}
+.reveal .slides section.theme.layout-cards .body ul:not(.is-numbered) li .card-title { grid-column: 2; grid-row: 1; }
+.reveal .slides section.theme.layout-cards .body ul:not(.is-numbered) li .card-desc { grid-column: 2; grid-row: 2; }
+.reveal section.layout-cards .body .card-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cards-badge-size);
+  height: var(--cards-badge-size);
+  margin-top: 2px;
+  padding: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--theme-a3-fill, var(--theme-a3, #C9C27F)) 62%, var(--theme-paper, #F2ECE0));
+  color: color-mix(in srgb, var(--slide-fg, var(--theme-ink, #2B201A)) 88%, var(--theme-a3-fill, var(--theme-a3, #C9C27F)));
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.reveal .slides section.layout-cards[data-background-slot="a3"] .body .card-num {
+  background: color-mix(in srgb, var(--theme-paper, #F2ECE0) 42%, var(--slide-bg));
+  color: var(--slide-fg, var(--theme-ink, #2B201A));
+}
+.reveal .slides section.layout-cards.on-dark .body .card-num {
+  background: color-mix(in srgb, var(--theme-a3-fill, var(--theme-a3, #C9C27F)) 22%, var(--slide-bg, #2B201A));
+  color: color-mix(in srgb, var(--theme-a3-fill, var(--theme-a3, #C9C27F)) 20%, var(--slide-fg, #F2ECE0));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-a3-fill, var(--theme-a3, #C9C27F)) 42%, transparent);
+}
+.reveal section.layout-cards .body .card-title {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 1.84em;
+  font-weight: var(--heading-weight, 400);
+  font-variation-settings: var(--heading-axes);
+  line-height: 1.12;
+  letter-spacing: var(--heading-tracking, -0.015em);
+  color: var(--slide-fg, var(--ink));
+}
+.reveal section.layout-cards .body .card-desc {
+  display: block;
+  font-size: 1em;
+  font-weight: var(--body-weight, 400);
+  line-height: 1.44;
+  color: var(--slide-body, color-mix(in srgb, var(--slide-fg, var(--ink)) 78%, transparent));
+}
+.reveal .slides section.layout-cards:is(.body-align-left, .body-align-center, .body-align-right) .body ul { width: 100%; }
+.reveal .slides section.layout-cards.align-center:is(.body-align-left, .body-align-right) .body:not(.box-w) { width: 100%; }
+.reveal .slides section.layout-cards.body-align-center .body ul:is(.is-numbered, :not(.is-numbered)) li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.reveal .slides section.layout-cards.body-align-right .body ul:is(.is-numbered, :not(.is-numbered)) li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.reveal .slides section.layout-cards:is(.body-align-center, .body-align-right) .body .card-num { margin-top: 0; margin-bottom: 2px; }
+.reveal .slides section.theme.layout-cards:is(.body-align-center, .body-align-right) .body ul:not(.is-numbered) li::before { margin-top: 0; margin-bottom: 2px; }
+
+/* --- Fine tuning (slide.style, slide.boxes) ---------------------------------------------------------------------
+   Classes and custom properties from js/slides.js styleClasses/styleVars/boxVars and their build.py mirrors.
+   Alignment applies to the text block; vertical alignment to where the composition places it. */
+.reveal .slides section:is(.align-left, .align-center, .align-right) { text-align: var(--align-text); }
+.reveal .slides section.align-left { --align-text: left; --align-items: flex-start; }
+.reveal .slides section.align-center { --align-text: center; --align-items: center; }
+.reveal .slides section.align-right { --align-text: right; --align-items: flex-end; }
+.reveal .slides section:is(.align-left, .align-center, .align-right) > .slide-copy { align-items: var(--align-items); text-align: var(--align-text); }
+.reveal .slides section:is(.align-left, .align-center, .align-right):not(.layout-split-right, .layout-split-left) > .slide-copy { align-self: stretch; }
+.reveal section.align-left .body ul, .reveal section.align-right .body ul { text-align: left; }
+
+/* Independent body text alignment (slide.style.bodyAlign): on centred slides, left/right keeps .body as a
+   centred readable column while aligning text and lists inside it. */
+.reveal .slides section.body-align-left .body { text-align: left; align-items: flex-start; align-self: flex-start; }
+.reveal .slides section.body-align-center .body { text-align: center; align-items: center; align-self: center; }
+.reveal .slides section.body-align-right .body { text-align: right; align-items: flex-end; align-self: flex-end; }
+.reveal .slides section:is(.layout-center:not(.align-left, .align-right), .align-center):is(.body-align-left, .body-align-right) .body:not(.box-w) {
+  align-self: center;
+  width: fit-content;
+  margin-inline: auto;
+}
+.reveal .slides section:is(.body-align-left, .body-align-center, .body-align-right) .body ul { text-align: left; width: fit-content; }
+
+.reveal .slides section.valign-top:not(.layout-split-right, .layout-split-left) { justify-content: flex-start; }
+.reveal .slides section.valign-center:not(.layout-split-right, .layout-split-left) { justify-content: center; }
+.reveal .slides section.valign-bottom:not(.layout-split-right, .layout-split-left) { justify-content: flex-end; }
+.reveal .slides section.valign-top:is(.layout-split-right, .layout-split-left) { align-items: start; }
+.reveal .slides section.valign-center:is(.layout-split-right, .layout-split-left) { align-items: center; }
+.reveal .slides section.valign-bottom:is(.layout-split-right, .layout-split-left) { align-items: end; }
+
+/* Media fit and padding. Cover fills the frame; padding shows the ground around it. */
+.reveal section .media-frame, .reveal section .custom-html { padding: var(--slide-media-pad, 0px); box-sizing: border-box; }
+.reveal section.fit-cover .media-frame :is(img, video) { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; }
+.reveal section.fit-contain .media-frame :is(img, video) { object-fit: contain; }
+
+/* Split panel: edge-to-edge two-part split with a solid media half painted above the theme decor. */
+.reveal .slides section.has-media-bg:is(.layout-split-right, .layout-split-left) {
+  padding: 0; column-gap: 0;
+  grid-template-columns: minmax(0, var(--slide-split, 50%)) minmax(0, 1fr);
+}
+.reveal section.layout-split-right.has-media-bg > .slide-copy:not(.is-hidden) {
+  padding: var(--slide-pad-top) 56px var(--slide-pad-bottom) var(--slide-pad-x);
+  box-sizing: border-box;
+}
+.reveal section.layout-split-left.has-media-bg > .slide-copy:not(.is-hidden) {
+  padding: var(--slide-pad-top) var(--slide-pad-x) var(--slide-pad-bottom) 56px;
+  box-sizing: border-box;
+}
+.reveal section.has-media-bg:is(.layout-split-right, .layout-split-left) > :is(.media, .media-frame, .custom-html) {
+  position: relative; z-index: 0;
+  width: 100%; height: 100%; margin: 0;
+  background: var(--slide-media-bg);
+  border-radius: 0;
+  padding: var(--slide-media-pad, 48px);
+  box-sizing: border-box;
+}
+.reveal section.has-media-bg:is(.layout-split-right, .layout-split-left) > .media { border-width: 0; }
+.reveal section.has-media-bg:is(.layout-split-right, .layout-split-left) .media-frame :is(img, video) { border-radius: 0; }
+
+/* Framed media (style.mediaStyle "framed"): the deck's one image treatment for screenshots and covers. A small
+   radius, a hairline edge and a soft, low shadow so the image lifts just off the ground. */
+.reveal .slides section {
+  /* Editor v2 shadow presets (tree node style.shadow); frame is the framed-image treatment below. */
+  --shadow-hairline: 0 0 0 1px color-mix(in srgb, var(--slide-fg, #2B201A) 12%, transparent);
+  --shadow-frame: var(--frame-shadow);
+  --shadow-soft: 0 2px 12px color-mix(in srgb, var(--slide-fg, #2B201A) 12%, transparent);
+  --shadow-lifted: 0 0 0 1px color-mix(in srgb, var(--slide-fg, #2B201A) 10%, transparent), 0 14px 36px -14px color-mix(in srgb, var(--slide-fg, #2B201A) 28%, transparent);
+  --frame-radius: 10px;
+  --frame-edge: color-mix(in srgb, var(--theme-ink, #2B201A) 14%, transparent);
+  --frame-shadow: 0 0 0 1px var(--frame-edge), 0 1px 2px rgb(43 32 26 / 0.06), 0 14px 36px -14px rgb(43 32 26 / 0.28);
+}
+.reveal section.media-framed .media-frame :is(img, video) { border-radius: var(--frame-radius); box-shadow: var(--frame-shadow); }
+/* A framed pair (two-up) reads as one set: the two images hug the centre gutter instead of centring in their halves. */
+.reveal section.media-framed .media-pair { display: flex; justify-content: center; align-items: stretch; gap: 40px; }
+.reveal section.media-framed .media-pair > .media-frame { flex: none; width: auto; }
+/* Each image takes the pair's full height and its own width; no percentage max-width, which in a shrink-to-fit
+   frame is circular and can collapse the image to nothing (an empty frame). */
+.reveal section.media-framed .media-pair > .media-frame :is(img, video) { height: 100%; width: auto; max-width: none; max-height: 100%; }
+/* Size framed media to the picture itself (never letterboxed inside a larger box), so the edge and shadow hug it. */
+.reveal section.media-framed .media-frame :is(img, video) { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+
+/* Bleed edge (style.mediaEdge "bleed", split layouts): the media runs almost the full slide height and off the
+   outer edge, cropped there rather than scaled down. The section clips what runs past the slide. */
+.reveal .slides section.media-bleed:is(.layout-split-right, .layout-split-left) { overflow: hidden; padding-top: 48px; padding-bottom: 48px; }
+.reveal .slides section.media-bleed.layout-split-right { padding-right: 0; }
+.reveal .slides section.media-bleed.layout-split-left { padding-left: 0; }
+.reveal section.media-bleed:is(.layout-split-right, .layout-split-left) > .media-frame { overflow: visible; }
+.reveal section.media-bleed.layout-split-right > .media-frame { justify-content: flex-start; }
+.reveal section.media-bleed.layout-split-left > .media-frame { justify-content: flex-end; }
+.reveal section.media-bleed:is(.layout-split-right, .layout-split-left) > .media-frame :is(img, video) {
+  height: 100%; width: auto; max-width: none; max-height: none; flex: none; object-fit: cover;
+}
+.reveal section.media-bleed.layout-split-right > .media-frame :is(img, video) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.reveal section.media-bleed.layout-split-left > .media-frame :is(img, video) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+/* Boxes: a moved, resized or scaled element. Offsets don't reflow the rest of the slide. The --box-* values never
+   inherit, so a moved group (editor v2 tree frame) doesn't shift a child that only sets its own width. */
+@property --box-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --box-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --box-w { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --box-scale { syntax: "<number>"; inherits: false; initial-value: 1; }
+.reveal .has-box { translate: var(--box-x, 0px) var(--box-y, 0px); scale: var(--box-scale, 1); }
+/* A tree node with a z-index: positioned only where nothing else positions it (inline or stronger rules win). */
+.reveal :where(.box-z) { position: relative; }
+.reveal .has-box.box-w { width: var(--box-w); max-width: var(--box-w); flex: none; box-sizing: border-box; }
+.reveal .media-pair > .has-box.box-w { justify-self: center; }
+
+/* Theme. Each section carries role-* (default colours) and, for a custom ground, inline colours from
+   js/theme-runtime.js. Text is paper or ink by contrast; subtitles and section numbers take the label colour. */
+.reveal section.theme h1,
+.reveal section.theme h2 { color: var(--slide-fg); }
+/* Body text: Accent 1 on light grounds (ink is too heavy for running text); the role's text colour on dark ones.
+   Headings keep --slide-fg. Use --slide-body for any running text. */
+.reveal section.theme.on-light { --slide-body: var(--theme-a1, #673C34); }
+.reveal section.theme.on-dark { --slide-body: var(--slide-fg); }
+.reveal section.theme .body,
+.reveal section.theme .ft-slide :is([data-slot="body"], [data-slot="body-item"]) { color: var(--slide-body, var(--slide-fg)); }
+.reveal section.theme .body { opacity: var(--slide-body-opacity, 1); }
+.reveal section.theme > .slide-copy { opacity: var(--slide-copy-opacity, 1); }
+.reveal section.theme .sub,
+.reveal section.theme .num { color: var(--slide-label); }
+.reveal section.theme .body ul li::marker { color: var(--slide-small-mark, var(--slide-mark)); }
+.reveal section.theme .body .body-accent,
+.reveal section.theme :is(h1, h2, h3) .body-accent,
+.reveal section.theme .ft-slide .body-accent { color: var(--slide-label); font-weight: 500; }
+
+/* Inline themed scenes (.ft-slide): faithful ported compositions rendered directly in the slide DOM so live
+   typography (--font-display/--font-sub/--font-body), colour tokens (--slide-*, --theme-*, --diag-*),
+   Reveal data-auto-animate, and .fragment reveals work seamlessly across editor, presenter, and export. */
+.reveal .custom-html.ft-inline {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  z-index: 1;
+}
+.reveal section.layout-media-bleed > .custom-html.ft-inline {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  padding: 0;
+}
+.reveal .ft-slide {
+  --font-display: var(--font-heading);
+  --title-size: var(--slide-title-size);
+  --sub-size: var(--slide-sub-size);
+  --body-size: var(--slide-body-size);
+  --title-font: var(--font-heading);
+  --sub-font: var(--font-sub);
+  --body-font: var(--font-body);
+  --title-color: var(--slide-fg, var(--ink));
+  --sub-color: color-mix(in srgb, var(--slide-fg, var(--ink)) 78%, var(--slide-bg, var(--paper)));
+  width: 1280px;
+  height: 720px;
+  box-sizing: border-box;
+  position: relative;
+  background: transparent;
+  color: var(--slide-fg, var(--ink));
+  font-family: var(--font-body);
+  line-height: 1.35;
+  text-align: left;
+}
+/* Slotted title/sub/body take their own slide.boxes entry. Reset the --box-* values they would otherwise inherit
+   from the media box around the scene, and let a set width win over the scene's inline max-width. */
+.reveal .ft-slide :is([data-slot="title"], [data-slot="sub"], [data-slot="body"]) { --box-x: 0px; --box-y: 0px; --box-scale: 1; }
+.reveal .ft-slide .has-box.box-w { width: var(--box-w) !important; max-width: var(--box-w) !important; }
+.reveal section[style*="--slide-label"] .ft-slide {
+  --sub-color: var(--slide-label);
+}
+.reveal .ft-slide [data-slot="body"] p + p,
+.reveal .ft-slide [data-slot="body-item"] p + p {
+  margin-top: 0.65em;
+}
+.reveal .ft-slide [data-slot="body"] ul,
+.reveal .ft-slide [data-slot="body"] ol,
+.reveal .ft-slide [data-slot="body-item"] ul,
+.reveal .ft-slide [data-slot="body-item"] ol {
+  margin: 0.4em 0 0;
+  padding-left: 1.2em;
+}
+.reveal .ft-slide [data-slot="body"] li + li,
+.reveal .ft-slide [data-slot="body-item"] li + li {
+  margin-top: 0.35em;
+}
+.reveal .ft-slide *, .reveal .ft-slide *::before, .reveal .ft-slide *::after {
+  box-sizing: border-box;
+}
+.reveal .ft-slide h1,
+.reveal .ft-slide h2,
+.reveal .ft-slide h3 {
+  margin: 0;
+  max-width: none;
+  white-space: normal;
+  text-transform: none;
+  font-family: var(--font-display);
+  font-variation-settings: var(--heading-axes);
+}
+.reveal .ft-slide p {
+  margin: 0;
+}
+.reveal .ft-slide img,
+.reveal .ft-slide svg,
+.reveal .ft-slide video {
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  box-shadow: none;
+}
+.reveal .ft-slide .slide-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+}
+
+/* Diagram tokens: semantic colours for assets/diagrams/*.svg, from the slide's ground and the deck palette.
+   --theme-a3-fill and --theme-on-* come from js/theme-runtime.js themeVars() under a deck.theme; without one the
+   fallbacks are the approved Walnut palette's (a1 takes paper text; a2 and a3 take ink). */
+.reveal section {
+  --diag-bg: var(--slide-bg, var(--theme-paper));
+  --diag-fg: var(--slide-fg, var(--theme-ink));
+  --diag-label: var(--slide-label, var(--theme-a1));
+  --diag-muted: color-mix(in srgb, var(--diag-fg) 62%, var(--diag-bg));
+  --diag-line: color-mix(in srgb, var(--diag-fg) 35%, var(--diag-bg));
+  --diag-subtle: color-mix(in srgb, var(--diag-fg) 26%, var(--diag-bg));
+  --diag-faint: color-mix(in srgb, var(--diag-fg) 16%, var(--diag-bg));
+  --diag-card: color-mix(in srgb, var(--theme-paper) 50%, white);
+  --diag-card-edge: color-mix(in srgb, var(--diag-fg) 16%, transparent);
+  --diag-shadow: var(--theme-ink);
+  --diag-a1: var(--theme-a1);
+  --diag-a2: var(--theme-a2);
+  --diag-a3: var(--theme-a3-fill, var(--theme-a3, color-mix(in srgb, var(--theme-a1) 55%, var(--theme-a2))));
+  --diag-a1-soft: color-mix(in srgb, var(--theme-a1) 20%, var(--diag-bg));
+  --diag-a2-soft: color-mix(in srgb, var(--theme-a2) 45%, var(--diag-bg));
+  --diag-a3-soft: color-mix(in srgb, var(--diag-a3) 50%, var(--diag-bg));
+  --diag-on-a1: var(--theme-on-a1, var(--theme-paper));
+  --diag-on-a2: var(--theme-on-a2, var(--theme-ink));
+  --diag-on-a3: var(--theme-on-a3, var(--theme-ink));
+}
+/* On dark grounds cards sink into the ground, and a1 (always a deep accent) lifts a little towards paper so its
+   fills stay visible on ink or a1 grounds; its on-colour is still paper or ink by the palette's contrast. */
+.reveal section.on-dark {
+  --diag-card: color-mix(in srgb, var(--theme-paper) 10%, var(--diag-bg));
+  --diag-a1: color-mix(in srgb, var(--theme-a1) 80%, var(--theme-paper));
+  --diag-a1-soft: color-mix(in srgb, var(--theme-a1) 45%, var(--diag-bg));
+  --diag-a2-soft: color-mix(in srgb, var(--theme-a2) 28%, var(--diag-bg));
+  --diag-a3-soft: color-mix(in srgb, var(--diag-a3) 28%, var(--diag-bg));
+}
+
+/* Slide changes. A fade is a true dissolve: the incoming slide (z-index 11) fades in over the outgoing one, which
+   stays fully opaque until it is covered, so the ground never dips to Reveal's background layer. The outgoing
+   slide's own transitions (fragments resetting, a carousel rewinding) wait until it's hidden. Duration and ease
+   match Magic Move (AUTO_ANIMATE_DURATION, js/slides.js and build.py). */
+.reveal.fade .slides > section:not([data-transition]) {
+  transition: opacity 0.6s cubic-bezier(0.33, 1, 0.68, 1);
+}
+.reveal.fade .slides > section:not([data-transition]):not(.present) {
+  transition: opacity 0s linear 0.6s;
+}
+.reveal.fade .slides > section:not(.present) * { transition-delay: 0.6s !important; }
+/* Magic Move: Reveal hides the slide being left at once. Keep it on top for a moment instead, with everything the
+   next slide morphs (data-auto-animate-target="") hidden, so what the two slides don't share dissolves away. */
+.reveal .slides > section[data-auto-animate="pending"]:not(.present) {
+  opacity: 1;
+  z-index: 12;
+  animation: magic-move-leave 0.3s cubic-bezier(0.33, 1, 0.68, 1) forwards;
+}
+.reveal .slides > section[data-auto-animate="pending"]:not(.present) [data-auto-animate-target=""] { visibility: hidden; }
+@keyframes magic-move-leave { from { opacity: 1; } to { opacity: 0; } }
+
+/* Ground, marks, then grain, all under the slide's text, media and frames (z-index -1 in an isolated section).
+   The ground is painted on its own leaf .theme-bg layer so soft-light grain blends against it and Reveal
+   data-auto-animate can smoothly dissolve ground colour and glide .theme-mark independently without grain flash. */
+.reveal .slides section.theme { isolation: isolate; }
+.reveal .theme-decor { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.reveal .theme-bg, .reveal .theme-marks, .reveal .theme-grain { position: absolute; inset: 0; pointer-events: none; }
+.reveal .theme-bg { background: var(--slide-bg); }
+.reveal .theme-mark { position: absolute; height: auto; overflow: visible; color: var(--slide-mark); transform-origin: 50% 50%; }
+/* Free label mark on centred slides sits horizontally centred above the content block. */
+.reveal .slides section.mark-free:is(.layout-center:not(.align-left, .align-right), .align-center) .theme-mark.is-label {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+}
+/* Keep asterisk rotation on the inner SVG path and scale .theme-mark via width instead of CSS `scale`,
+   so Reveal data-auto-animate's `transform: translate(...) scale(...)` neither strips rotation nor
+   multiplies translation offsets by --box-scale. Specificity outranks css/theme.css (which loads after). */
+.reveal .slides section.mark-shape-sawtooth .theme-mark.is-margin { --mark-w: 73.92px; }
+.reveal .slides section.mark-shape-asterisk .theme-mark.is-margin { --mark-w: 112px; }
+.reveal .slides section.mark-shape-print .theme-mark.is-margin { --mark-w: 108.2667px; }
+.reveal .slides section.mark-shape-sawtooth .theme-mark.is-label { --mark-w: 20.48px; }
+.reveal .slides section.mark-shape-asterisk .theme-mark.is-label { --mark-w: 23.04px; }
+.reveal .slides section.mark-shape-print .theme-mark.is-label { --mark-w: 22.784px; }
+.reveal .slides section.theme .theme-mark:is(.is-margin, .is-label) { transform: none; }
+.reveal .slides section.mark-shape-asterisk .theme-mark path { transform: rotate(49deg); transform-origin: 0 0; }
+.reveal .slides section.theme .theme-mark.has-box {
+  width: calc(var(--mark-w, 73.92px) * var(--box-scale, 1));
+  scale: none;
+}
+.reveal .slides section.theme .theme-mark.is-label.has-box {
+  translate: calc(var(--box-x, 0px) + (1 - var(--box-scale, 1)) * var(--mark-w, 20.48px) / 2)
+             calc(var(--box-y, 0px) + (1 - var(--box-scale, 1)) * var(--mark-w, 20.48px) / 2);
+}
+.reveal .slides section.mark-free:is(.layout-center:not(.align-left, .align-right), .align-center) .theme-mark.is-label.has-box {
+  translate: var(--box-x, 0px)
+             calc(var(--box-y, 0px) + (1 - var(--box-scale, 1)) * var(--mark-w, 20.48px) / 2);
+}
+.reveal .theme-mark.is-label { color: var(--slide-small-mark, var(--slide-mark)); }
+.reveal .theme-marks .is-cleared { visibility: hidden; opacity: 0; }
+/* Inline jig star rendered for ✦ in subtitles: crisp vector scaled to the line, coloured with the slide's small-mark token. */
+.reveal .inline-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 0.92em; height: 0.92em; margin-inline: 0.34em;
+  vertical-align: -0.11em; color: var(--slide-small-mark, var(--slide-mark));
+  pointer-events: none;
+}
+.reveal .inline-mark-svg { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 50%; }
+.reveal .theme-grain { -webkit-mask-repeat: repeat; mask-repeat: repeat; }
+
+/* Deck colour scheme (deck.theme). js/theme-runtime.js applyDeckTheme() and build.py put --role-* and grain tints
+   on an element marked data-deck-theme (the editor's #app, or <html>); these outrank css/theme.css's defaults.
+   A custom ground's inline colours still win. */
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.role-title { --slide-bg: var(--role-title-bg); --slide-fg: var(--role-title-fg); --slide-label: var(--role-title-label); --slide-mark: var(--role-title-mark); --slide-small-mark: var(--role-title-small-mark); }
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.role-section { --slide-bg: var(--role-section-bg); --slide-fg: var(--role-section-fg); --slide-label: var(--role-section-label); --slide-mark: var(--role-section-mark); --slide-small-mark: var(--role-section-small-mark); }
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.role-content { --slide-bg: var(--role-content-bg); --slide-fg: var(--role-content-fg); --slide-label: var(--role-content-label); --slide-mark: var(--role-content-mark); --slide-small-mark: var(--role-content-small-mark); }
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.role-diagram { --slide-bg: var(--role-diagram-bg); --slide-fg: var(--role-diagram-fg); --slide-label: var(--role-diagram-label); --slide-mark: var(--role-diagram-mark); --slide-small-mark: var(--role-diagram-small-mark); }
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.role-transition { --slide-bg: var(--role-transition-bg); --slide-fg: var(--role-transition-fg); --slide-label: var(--role-transition-label); --slide-mark: var(--role-transition-mark); --slide-small-mark: var(--role-transition-small-mark); }
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) .theme-grain.is-dark { background: var(--grain-dark); }
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) .theme-grain.is-light { background: var(--grain-light); }
+/* Per-tone grain tuning (deck.theme.grain): independent controls for light (.on-light) and dark (.on-dark) slides. */
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.theme.on-light .theme-grain {
+  -webkit-mask-size: var(--grain-light-scale, 170.6667px);
+  mask-size: var(--grain-light-scale, 170.6667px);
+}
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.theme.on-light .theme-grain.is-dark {
+  background: var(--grain-light-dark-tint, var(--grain-dark));
+  opacity: var(--grain-light-dark-opacity, 0.3);
+  mix-blend-mode: var(--grain-light-blend, soft-light);
+}
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.theme.on-light .theme-grain.is-light {
+  background: var(--grain-light-light-tint, var(--grain-light));
+  opacity: var(--grain-light-light-opacity, 0.108);
+}
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.theme.on-dark .theme-grain {
+  -webkit-mask-size: var(--grain-dark-scale, 170.6667px);
+  mask-size: var(--grain-dark-scale, 170.6667px);
+}
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.theme.on-dark .theme-grain.is-dark {
+  background: var(--grain-dark-dark-tint, var(--grain-dark));
+  opacity: var(--grain-dark-dark-opacity, 0.3);
+  mix-blend-mode: var(--grain-dark-blend, soft-light);
+}
+:is([data-deck-theme] .reveal, .reveal[data-deck-theme]) section.theme.on-dark .theme-grain.is-light {
+  background: var(--grain-dark-light-tint, var(--grain-light));
+  opacity: var(--grain-dark-light-opacity, 0.108);
+}
+
+/* --- Carousel (inline .ft-slide scenes) -------------------------------------------------------------------------
+   A filmstrip of framed images that steps with Reveal fragments, no script. Markup:
+   .carousel > .carousel-track > .carousel-item[style="--n: 0..5"] > img + .carousel-caption
+            > .carousel-steps > span.fragment (one per step after the first)
+   Each visible step span moves the track one item left. Earlier items fade away, the next one peeks in from the
+   right edge, and only the current item's caption shows. Images take the deck's framed treatment.
+   On the last step nothing is left to peek in, so the strip settles right: the last item lands against the right
+   margin and the one before it stays as a peek on the left, mirroring the earlier steps instead of leaving a gap. */
+.reveal .carousel { --i: 0; --end: 0; --item-w: 740px; --item-h: 416px; --gap: 48px; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.reveal .carousel:has(.carousel-steps > :last-child.visible) { --end: 1; }
+.reveal .carousel:has(.carousel-steps > :nth-child(1).visible) { --i: 1; }
+.reveal .carousel:has(.carousel-steps > :nth-child(2).visible) { --i: 2; }
+.reveal .carousel:has(.carousel-steps > :nth-child(3).visible) { --i: 3; }
+.reveal .carousel:has(.carousel-steps > :nth-child(4).visible) { --i: 4; }
+.reveal .carousel:has(.carousel-steps > :nth-child(5).visible) { --i: 5; }
+.reveal .carousel-steps { position: absolute; width: 0; height: 0; overflow: hidden; }
+.reveal .carousel-track {
+  position: absolute; left: var(--carousel-x, 88px); top: var(--carousel-y, 196px);
+  display: flex; gap: var(--gap);
+  transform: translateX(calc(var(--i) * -1 * (var(--item-w) + var(--gap))
+    + var(--end) * (1280px - 2 * var(--carousel-x, 88px) - var(--item-w))));
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal .carousel-item {
+  flex: none; width: var(--item-w); display: flex; flex-direction: column; gap: 20px;
+  opacity: clamp(0, calc(1 + (var(--n) - var(--i) + var(--end)) * 4), 1);
+  transition: opacity 0.6s ease;
+}
+.reveal .carousel-item > :is(img, video) {
+  display: block; width: var(--item-w); height: var(--item-h); margin: 0; object-fit: cover;
+  border-radius: var(--frame-radius, 10px); box-shadow: var(--frame-shadow);
+}
+.reveal .carousel-caption {
+  display: block; margin: 0; max-width: var(--item-w);
+  font-family: var(--font-body); font-size: var(--slide-body-size, 22px); line-height: 1.3;
+  color: var(--slide-body, var(--slide-fg));
+  opacity: clamp(0, calc(1 - max(var(--n) - var(--i), var(--i) - var(--n)) * 4), 1);
+  transition: opacity 0.5s ease 0.25s;
+}
+.reveal .carousel-caption strong { color: var(--slide-fg); font-weight: 600; margin-right: 0.35em; }
+/* An item can hold a panel instead of one image: the same framed white card, filled with a two-up pair
+   (.carousel-pair: labelled figures side by side) or a bar comparison (.carousel-bars: rows of label, value and
+   bar, where the bar's width is its percentage via --v). */
+.reveal .carousel-panel {
+  box-sizing: border-box; width: var(--item-w); height: var(--item-h); margin: 0; background: #fff;
+  border-radius: var(--frame-radius, 10px); box-shadow: var(--frame-shadow);
+}
+.reveal .carousel-item > img.carousel-contain { object-fit: contain; background: #fff; }
+.reveal .carousel-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; padding: 24px 32px 20px; }
+.reveal .carousel-pair figure { margin: 0; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.reveal .carousel-pair img { flex: 1; min-height: 0; width: 100%; object-fit: contain; margin: 0; }
+.reveal .carousel-pair figcaption, .reveal .carousel-bars .bar-label {
+  font-family: var(--font-body); font-size: var(--slide-body-size, 22px); line-height: 1.3; color: var(--slide-fg);
+}
+.reveal .carousel-pair figcaption { text-align: center; }
+.reveal .carousel-bars { display: flex; flex-direction: column; justify-content: center; gap: 44px; padding: 0 64px; }
+.reveal .carousel-bars .bar-row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; row-gap: 12px; }
+.reveal .carousel-bars .bar-value {
+  font-family: var(--title-font, var(--font-display)); font-size: var(--slide-title-size, 44px); line-height: 1;
+  color: var(--slide-fg); font-variant-numeric: tabular-nums;
+}
+.reveal .carousel-bars .bar {
+  grid-column: 1 / -1; height: 20px; border-radius: 3px;
+  background: linear-gradient(to right, var(--bar, var(--theme-a1)) calc(var(--v) * 1%), color-mix(in srgb, var(--theme-ink) 7%, transparent) 0);
+}
+/* A pull-quote panel (.carousel-quote > p): the quote large in the display face, the speaker in the caption below.
+   A pending panel (.carousel-pending > strong + span) holds an image's place until it arrives: an unframed tinted
+   card with the item's name and a quiet label, so a gap reads as deliberate rather than broken. */
+.reveal .carousel-quote { display: flex; align-items: center; padding: 48px 64px; }
+.reveal .carousel-quote p {
+  margin: 0; font-family: var(--title-font, var(--font-display)); font-size: var(--carousel-quote-size, 44px);
+  font-weight: 400; line-height: 1.15; color: var(--slide-fg); text-wrap: balance; hanging-punctuation: first;
+}
+.reveal .carousel-pending {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: color-mix(in srgb, var(--theme-ink, #2B201A) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--frame-edge, rgb(43 32 26 / 0.14));
+  font-family: var(--font-body); font-size: var(--slide-body-size, 22px); line-height: 1.3;
+}
+.reveal .carousel-pending strong { font-weight: 600; color: var(--slide-fg); }
+.reveal .carousel-pending span { color: var(--slide-label); }
+/* A fitted carousel (.carousel.carousel-fit): items of different widths, each frame the size of its image.
+   Each item sets its own --w (its image's width at --item-h); the carousel sets --s1…--s5, the distance from the
+   first item's left edge to step N's item, and each step slides the track by that much so the current item lands
+   where the first one started (--carousel-x). Items keep the usual --gap between them. */
+.reveal .carousel-fit .carousel-item, .reveal .carousel-fit .carousel-item > :is(img, video) { width: var(--w, var(--item-w)); }
+.reveal .carousel-fit .carousel-track { transform: translateX(calc(-1 * var(--s, 0px))); }
+/* The track's own offsets replace the settle-right ending, so earlier items fade out on the last step too. */
+.reveal .carousel-fit:has(.carousel-steps > :last-child.visible) { --end: 0; }
+.reveal .carousel-fit:has(.carousel-steps > :nth-child(1).visible) { --s: var(--s1); }
+.reveal .carousel-fit:has(.carousel-steps > :nth-child(2).visible) { --s: var(--s2); }
+.reveal .carousel-fit:has(.carousel-steps > :nth-child(3).visible) { --s: var(--s3); }
+.reveal .carousel-fit:has(.carousel-steps > :nth-child(4).visible) { --s: var(--s4); }
+.reveal .carousel-fit:has(.carousel-steps > :nth-child(5).visible) { --s: var(--s5); }
+@media (prefers-reduced-motion: reduce) {
+  .reveal .carousel-track, .reveal .carousel-item, .reveal .carousel-caption { transition: none; }
+}
+
+/* --- Focus swap (inline .ft-slide scenes) ----------------------------------------------------------------------
+   Two framed images in a strip that scrolls on one click: the one in focus sits within the margins, the other
+   runs off the slide edge beside it, so both stay in view. Markup:
+   .focus-swap > figure.focus-swap-item[style="left; top; width; height; --a; --b"] > img
+               > .focus-swap-steps > span.fragment
+   Each item is placed at its full, focused size. --a is its transform before the click, --b after it
+   (a translate, so only transforms animate). Images take the deck's framed treatment. */
+.reveal .focus-swap { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.reveal .focus-swap-steps { position: absolute; width: 0; height: 0; overflow: hidden; }
+.reveal .focus-swap-item {
+  position: absolute; margin: 0; transform: var(--a, none);
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal .focus-swap:has(.focus-swap-steps > .visible) .focus-swap-item { transform: var(--b, none); }
+.reveal .focus-swap-item > img {
+  display: block; width: 100%; height: 100%; margin: 0; object-fit: cover; background: #fff;
+  border-radius: var(--frame-radius, 10px); box-shadow: var(--frame-shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal .focus-swap-item { transition: none; }
+}
+
+/* --- Prototype marquee (inline .ft-slide scenes) ----------------------------------------------------------------
+   Columns of framed tiles drifting slowly upward forever, CSS only. Markup:
+   .proto-marquee > .proto-col (+ .proto-col-offset) > .proto-track > .proto-tile × 2N
+   Each track holds its N tiles twice (the second copy aria-hidden) and moves up by exactly half its height, so the
+   loop is seamless; tiles space with margin-bottom (not gap) so that half is exact. The marquee overhangs its slot
+   by --proto-overhang (the bleed padding) so it clips at the slide edge, faded top and bottom by a mask.
+   A tile is a paper card with a "Prototype n" label; its .proto-img child paints the real image over the label
+   (background-image: url(assets/prototypes/prototype-n.jpg)), so a missing file simply leaves the placeholder. */
+.reveal .proto-marquee {
+  --proto-gap: 24px; --proto-dur: 60s; --proto-overhang: 48px;
+  position: absolute; left: 0; right: 0; top: calc(-1 * var(--proto-overhang)); bottom: calc(-1 * var(--proto-overhang));
+  display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--proto-gap); padding-right: var(--proto-gap);
+  overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+}
+.reveal .proto-col { min-width: 0; }
+.reveal .proto-col-offset { margin-top: -160px; }
+.reveal .proto-track { display: flex; flex-direction: column; animation: proto-rise var(--proto-dur) linear infinite; will-change: transform; }
+.reveal .proto-col-offset .proto-track { animation-duration: calc(var(--proto-dur) * 1.2); }
+.reveal .proto-tile {
+  position: relative; flex: none; margin: 0 0 var(--proto-gap); aspect-ratio: 4 / 3; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--theme-paper, #EFEAE1); border-radius: var(--frame-radius, 10px); box-shadow: var(--frame-shadow);
+  font-family: var(--font-body); font-size: var(--slide-body-size, 22px); line-height: 1.3; color: var(--theme-a1, #673C34);
+}
+.reveal .proto-img { position: absolute; inset: 0; background-size: cover; background-position: top center; }
+@keyframes proto-rise { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .reveal .proto-track { animation: none; }
+}
+
+/* --- Rise (one-by-one reveals) -----------------------------------------------------------------------------------
+   class="fragment rise" on any element in an inline scene: it waits hidden (its space kept, so nothing shifts) and
+   fades up into place on the next arrow press, in the deck's motion. Outside Reveal (the editor) it is just visible. */
+.reveal .fragment.rise {
+  transform: translateY(16px);
+  transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.75s;
+}
+.reveal .fragment.rise.visible { transform: none; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal .fragment.rise { transform: none; transition: opacity 0.2s linear, visibility 0s linear 0.2s; }
+  .reveal .fragment.rise.visible { transition-delay: 0s; }
+}
+
+/* --- Dividers ----------------------------------------------------------------------------------------------------
+   One balanced layout for every section divider. The title block sits above the optical centre (more room below
+   than above), at one size and a balanced measure, so short and long titles land in the same place. An authored
+   section number is a quiet label top left, level with the corner mark; authored words sit under the title; the
+   automatic number (no subtitle) is not shown. Per-slide titleSize still wins. */
+.reveal .slides section.divider {
+  justify-content: center; align-items: flex-start; gap: 24px;
+  padding-bottom: calc(var(--slide-pad-bottom) + 120px);
+}
+.reveal section.divider h2 {
+  order: 1; font-size: var(--slide-title-size, var(--divider-title-size, 80px));
+  max-width: 17ch; text-wrap: balance;
+}
+.reveal section.divider .num { order: 2; }
+.reveal section.divider .num.is-text { font-family: var(--font-sub); font-size: var(--slide-sub-size, var(--sub-size)); max-width: 40ch; }
+.reveal section.divider .num.is-number {
+  position: absolute; left: var(--slide-pad-x); top: 13%; translate: 0 -50%;
+  font-family: var(--font-body); font-size: var(--body-size); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.reveal section.divider .num.is-auto { display: none; }
+
+/* Placeholders for media still to come: a quiet tinted panel (no dashed border), so unfinished slides stay calm. */
+.reveal section .media { border: 0; border-radius: var(--frame-radius, 10px); background: color-mix(in srgb, var(--visual) 45%, transparent); }
+.reveal section .media.demo { background: color-mix(in srgb, var(--demo) 55%, transparent); }
+/* Subtitles keep authored line breaks (e.g. two links on the closing slide). */
+.reveal .sub { white-space: pre-line; }
+
+/* Tool markers ("TOOL 1–4" pills above the tool slides' titles). Their markup is inline in each scene, so this
+   one rule overrides it everywhere (hence !important). The fill is Accent 3 at 55% over the slide ground, kept
+   opaque. The bold caps measure centred (11.2px above, 11.0px below) but read high, so the text sits 1px lower
+   in the pill and the pill rides 1px up, keeping the text on the label's baseline beside it. The right padding
+   drops by the 0.1em trailing letter-spacing so the word sits centred horizontally too. */
+[data-id="tool-marker"] > span:first-child {
+  background: color-mix(in srgb, var(--theme-a3, #C9C27F) 55%, var(--slide-bg, var(--theme-paper, #F2ECE0))) !important;
+  padding: 2px calc(16px - 0.1em) 0 16px !important;
+  box-sizing: border-box;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
+/* Media caption (slide.mediaCaption): a small label above the main media, such as a screenshot's URL. The frame keeps
+   room for it at the top and the label sits on the frame's leading edge, which is the image's edge when the image
+   fills the frame's height (bleed and height-bound media). */
+.reveal .media-frame.has-caption { position: relative; padding-top: calc(var(--label-size) * 1.3 + 12px); }
+.reveal .media-frame.has-caption > .media-caption {
+  position: absolute; top: 0; left: 0; right: 0; margin: 0;
+  font-family: var(--font-body); font-size: var(--label-size); line-height: 1.3; font-weight: var(--body-weight);
+  color: var(--slide-label, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.reveal section.media-bleed.layout-split-left > .media-frame.has-caption > .media-caption { text-align: right; }
+
+/* --- Visual explanations (slides ve-slop-table, ve-cdr-chart, ve-benchmark-ladder) ------------------------------
+   Slop mock: a generic, unbranded AI chat window (the scene fills a split-right slide's media column) holding a
+   recreation of typical model output, framed like the deck's screenshots (white card, frame shadow). Inside the
+   frame it is deliberately NOT the deck's style: system sans, emerald hex colours, emoji, traffic-light pills and a
+   gradient takeaway are the point, so keep them generic. */
+.reveal .ve-chat {
+  display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
+  background: #fff; border-radius: var(--frame-radius, 10px); box-shadow: var(--frame-shadow);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-variation-settings: normal;
+  color: #111827; line-height: 1.3;
+}
+.reveal .ve-chat-bar { display: flex; gap: 7px; padding: 12px 14px; border-bottom: 1px solid #f1f1f3; }
+.reveal .ve-chat-bar span { width: 10px; height: 10px; border-radius: 50%; background: #dcdce0; }
+.reveal .ve-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding: 20px 24px 0; }
+.reveal .ve-chat-user {
+  align-self: flex-end; max-width: 80%; margin: 0; padding: 10px 16px; border-radius: 18px;
+  background: #f2f2f4; font-size: 17px;
+}
+.reveal .ve-chat-composer {
+  margin: 14px 24px 18px; padding: 11px 18px; border-radius: 99px; box-shadow: inset 0 0 0 1px #e4e4e7;
+  font-size: 16px; color: #a1a1aa;
+}
+.reveal .ve-slop .eyebrow { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .16em; color: #059669; }
+.reveal .ve-slop .hl { margin: 4px 0 14px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+.reveal .ve-slop table {
+  width: 100%; border-collapse: separate; border-spacing: 0; font-size: 17px;
+  border: 1px solid #d1fae5; border-radius: 12px; overflow: hidden;
+}
+.reveal .ve-slop th {
+  padding: 9px 12px; text-align: left; font-size: 15px; font-weight: 700; color: #065f46;
+  background: linear-gradient(90deg, #ecfdf5, #f0fdfa);
+}
+.reveal .ve-slop td { padding: 9px 12px; border-top: 1px solid #f0fdf4; }
+.reveal .ve-slop td:first-child { font-weight: 600; white-space: nowrap; }
+.reveal .ve-slop .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 15px; font-weight: 600; }
+.reveal .ve-slop .pill.g { background: #dcfce7; color: #166534; }
+.reveal .ve-slop .pill.a { background: #fef3c7; color: #92400e; }
+.reveal .ve-slop .pill.r { background: #fee2e2; color: #991b1b; }
+.reveal .ve-slop .take {
+  margin-top: 16px; padding: 12px 15px; border-radius: 12px; font-size: 17px; line-height: 1.4;
+  background: linear-gradient(135deg, #ecfdf5, #eff6ff); border: 1px solid #a7f3d0;
+}
+
+/* Range chart (js/widgets/cdr-chart.js): lens tabs and warming-target presets above an SVG whose viewBox is its
+   rendered size, so its text is in slide px. Two sizes: method names at the label size, everything else (controls,
+   ticks, axis and line labels) at --ve-small; weight and colour do the rest. Passing bars (--ve-bar) are accent 2
+   darkened toward the foreground; the warming band is a light tint of the same colour. */
+.reveal .ve-chart { --ve-small: 16px; --ve-bar: color-mix(in srgb, var(--diag-a2) 76%, var(--diag-fg)); position: absolute; left: 88px; top: 132px; width: 1104px; font-family: var(--font-body); }
+.reveal .ve-chart .ve-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.reveal .ve-chart :is(.ve-tabs, .ve-presets) { display: flex; gap: 4px; }
+.reveal .ve-chart .ve-tabs { padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--diag-fg) 7%, transparent); }
+.reveal .ve-chart .ve-presets { gap: 8px; }
+.reveal .ve-chart button {
+  margin: 0; padding: 6px 13px; border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+  font-family: var(--font-body); font-size: var(--ve-small); font-weight: 400; line-height: 1.2;
+  font-variation-settings: var(--label-axes); color: var(--diag-muted);
+}
+.reveal .ve-chart .ve-tabs button.on { background: var(--diag-card); color: var(--diag-fg); font-weight: 600; box-shadow: 0 0 0 1px var(--frame-edge), 0 1px 2px rgb(43 32 26 / 0.08); }
+.reveal .ve-chart .ve-presets button { border-radius: 99px; color: var(--diag-fg); box-shadow: inset 0 0 0 1px var(--diag-subtle); }
+.reveal .ve-chart .ve-presets button.on { background: var(--diag-fg); color: var(--diag-bg); box-shadow: none; }
+.reveal .ve-chart svg { display: block; overflow: visible; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.reveal .ve-chart svg text { font-family: var(--font-body); font-size: var(--ve-small); font-variation-settings: var(--label-axes); fill: var(--diag-muted); }
+.reveal .ve-chart svg .name { font-size: var(--label-size); fill: var(--diag-fg); transition: fill 200ms ease; }
+.reveal .ve-chart svg .name.out { fill: var(--diag-subtle); }
+.reveal .ve-chart svg .grid { stroke: var(--diag-faint); stroke-width: 1; }
+.reveal .ve-chart svg .grid.zero { stroke: var(--diag-subtle); }
+.reveal .ve-chart svg .band { fill: color-mix(in srgb, var(--ve-bar) 34%, transparent); }
+.reveal .ve-chart svg .band-label { fill: var(--diag-fg); }
+.reveal .ve-chart svg .yardstick { stroke: var(--diag-line); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.reveal .ve-chart svg .bar { stroke: var(--ve-bar); stroke-width: 12; stroke-linecap: round; transition: stroke 200ms ease; }
+.reveal .ve-chart svg .bar.out { stroke: var(--diag-faint); }
+.reveal .ve-chart svg .threshold line { stroke: var(--diag-fg); stroke-width: 3; }
+.reveal .ve-chart svg .threshold circle { fill: var(--diag-fg); stroke: var(--diag-bg); stroke-width: 3; }
+.reveal .ve-chart svg .threshold text { fill: var(--diag-fg); font-weight: 600; }
+
+/* Benchmark ladder: framed rungs that build bottom-up (fragment rise, data-fragment-index 1 at the bottom). The
+   unmeasured top rung takes the deck's pending treatment (tinted, unframed), not a dashed border. Two sizes: the
+   score in the display face at the title size, everything else at the body size. */
+.reveal .ve-ladder { position: absolute; left: 88px; top: 196px; width: 1104px; display: flex; flex-direction: column; gap: 16px; }
+.reveal .ve-rung {
+  display: flex; justify-content: space-between; align-items: center; gap: 32px; padding: 18px 32px;
+  background: #fff; border-radius: var(--frame-radius, 10px); box-shadow: var(--frame-shadow);
+  font-family: var(--font-body); font-size: var(--slide-body-size, 22px); line-height: 1.3; color: var(--slide-fg);
+}
+.reveal .ve-rung .what { font-weight: 500; }
+.reveal .ve-rung .bench { color: var(--slide-label); }
+.reveal .ve-rung .bench strong { font-weight: 600; margin-right: 0.35em; }
+.reveal .ve-rung .num { text-align: right; flex: none; }
+.reveal .ve-rung .big {
+  font-family: var(--title-font, var(--font-display)); font-size: var(--slide-title-size, 44px); line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.reveal .ve-rung .cap { color: var(--slide-label); }
+.reveal .ve-rung.is-gap { background: color-mix(in srgb, var(--theme-ink, #2B201A) 5%, transparent); box-shadow: inset 0 0 0 1px var(--frame-edge); }
+.reveal .ve-rung.is-gap .big { color: var(--slide-label); }
+
+/* --- Pan strip (inline .ft-slide scenes) -------------------------------------------------------------------------
+   A row of full-height framed images wider than the slide that pans slowly once, left to right, when the slide is
+   shown: no clicks. Markup: .pan-strip > img × n (each height 100%, width auto). The strip starts 20px in from the
+   slide edges; --pan-shift is how far it travels (its width minus the 1240px window), set inline on .pan-strip. */
+.reveal .pan-window { position: absolute; top: 20px; bottom: 20px; left: 0; right: 0; overflow: hidden; pointer-events: none; }
+.reveal .pan-strip {
+  --pan-dur: 7s; position: absolute; left: 20px; top: 0; height: 100%; display: flex; gap: 24px;
+  transform: translateX(0); will-change: transform;
+}
+.reveal .pan-strip > img {
+  display: block; height: 100%; width: auto; margin: 0; flex: none;
+  border-radius: var(--frame-radius, 10px); box-shadow: var(--frame-shadow);
+}
+.reveal .slides section.present .pan-strip { animation: pan-across var(--pan-dur) cubic-bezier(0.45, 0, 0.55, 1) 0.6s both; }
+@keyframes pan-across { from { transform: translateX(0); } to { transform: translateX(calc(-1 * var(--pan-shift, 0px))); } }
+@media (prefers-reduced-motion: reduce) {
+  .reveal .slides section.present .pan-strip { animation: none; }
+}

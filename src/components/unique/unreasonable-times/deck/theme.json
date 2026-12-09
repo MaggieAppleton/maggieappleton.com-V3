@@ -1,0 +1,38 @@
+{
+ "html": "walnut",
+ "style": "[data-deck-theme] { --theme-paper: #F2ECE0; --theme-ink: #2B201A; --theme-a1: #673C34; --theme-a2: #ABD0CF; --theme-a3: #C9C27F; --theme-a3-fill: #C9C27F; --theme-on-a1: #F2ECE0; --theme-on-a2: #2B201A; --theme-on-a3: #2B201A; --ink: #2B201A; --visual: #D2DFD8; --visual-edge: #7E9290; --demo: #E4DDBE; --demo-edge: #9A9161; --grain-dark: #673C34; --grain-light: #F2ECE0; --grain-light-scale: 145.0667px; --grain-light-dark-tint: #673C34; --grain-light-dark-opacity: 0.09; --grain-light-blend: multiply; --grain-light-light-tint: #F2ECE0; --grain-light-light-opacity: 0; --grain-dark-scale: 170.6667px; --grain-dark-dark-tint: #673C34; --grain-dark-dark-opacity: 0.09; --grain-dark-blend: soft-light; --grain-dark-light-tint: #F2ECE0; --grain-dark-light-opacity: 0.07; --role-title-bg: #2B201A; --role-title-fg: #F2ECE0; --role-title-label: #ABD0CF; --role-title-mark: #ABD0CF; --role-title-small-mark: #C9C27F; --role-section-bg: #673C34; --role-section-fg: #F2ECE0; --role-section-label: #ABD0CF; --role-section-mark: #ABD0CF; --role-section-small-mark: #C9C27F; --role-content-bg: #F2ECE0; --role-content-fg: #2B201A; --role-content-label: #673C34; --role-content-mark: #673C34; --role-content-small-mark: #C9C27F; --role-diagram-bg: #F2ECE0; --role-diagram-fg: #2B201A; --role-diagram-label: #673C34; --role-diagram-mark: #673C34; --role-diagram-small-mark: #C9C27F; --role-transition-bg: #ABD0CF; --role-transition-fg: #2B201A; --role-transition-label: #673C34; --role-transition-mark: #673C34; --role-transition-small-mark: #673C34; }",
+ "settings": {
+  "preset": "walnut",
+  "palettes": {
+   "default": {
+    "a3": "#E6B583"
+   },
+   "clay": {
+    "paper": "#F4EFE4"
+   },
+   "oxblood": {
+    "paper": "#F7F0E4"
+   },
+   "olive": {
+    "paper": "#EFEBDE"
+   },
+   "walnut": {
+    "paper": "#F2ECE0",
+    "a2": "#ABD0CF",
+    "a3": "#C9C27F"
+   }
+  },
+  "grain": {
+   "light": {
+    "amount": 9,
+    "light": 0,
+    "blend": "multiply",
+    "scale": 85
+   },
+   "dark": {
+    "amount": 9,
+    "light": 7
+   }
+  }
+ }
+}

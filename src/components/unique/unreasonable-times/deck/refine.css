@@ -1,0 +1,176 @@
+/* Refinement layer (design/refine-brief.md). Loaded after talk.css, slides.css and theme.css by the editor, the
+   audience view and index.html. Typography (sizes, spacing, positions) is the deck's own; this layer adds a grey
+   second voice for secondary text, balanced line breaks, rack-focus slide changes, blur on whatever isn't in focus,
+   a glow on section dividers, the slide counter and the refined diagrams. Units are px at 1280x720. */
+
+.reveal .slides section {
+  /* The second voice: the slide's text colour pulled towards its ground. Subtitles, captions, descriptions. */
+  --slide-haze: color-mix(in oklab, var(--slide-fg, #2B201A) 54%, var(--slide-bg, #F2ECE0));
+  --refine-ease: cubic-bezier(.16, 1, .3, 1);
+  --refine-soft: cubic-bezier(.2, .7, .2, 1);
+}
+
+/* ---------- Type: secondary text in the grey second voice ---------- */
+.reveal section.theme:is(.role-content, .role-diagram) .sub,
+.reveal section.theme:is(.role-content, .role-diagram) .ft-slide [data-slot="sub"],
+.reveal section.theme .card-desc,
+.reveal section.theme .carousel-caption { color: var(--slide-haze) !important; }
+.reveal section.theme .carousel-caption strong { color: var(--slide-fg); }
+
+/* ---------- Slide changes: a rack focus ----------
+   The incoming slide fades in over the outgoing one and develops out of a blur; the outgoing one defocuses while
+   it stays opaque underneath, so the ground never dips (slides.css). Magic Move pairs keep their own morph. */
+.reveal.fade .slides > section:not([data-transition]) {
+  filter: blur(0);
+  transition: opacity .6s cubic-bezier(.33, 1, .68, 1), filter .9s var(--refine-ease);
+}
+.reveal.fade .slides > section:not([data-transition]):not(.present) {
+  filter: blur(16px);
+  transition: filter .45s cubic-bezier(.3, 0, .6, 1), opacity 0s linear .6s;
+}
+/* Only a Magic Move pair (same animate group: Reveal marks the pair pending and running) skips the blur and morphs. */
+.reveal.fade .slides > section:is([data-auto-animate="pending"], [data-auto-animate="running"]) { filter: none !important; }
+
+/* Build steps develop in place out of a light blur. Carousel and swap step markers are invisible, so skip them. */
+.reveal .slides section .fragment:not(.carousel-steps > *, .focus-swap-steps > *) {
+  filter: blur(8px);
+  transition: opacity .55s var(--refine-soft), filter .6s var(--refine-soft), transform .75s var(--refine-ease), visibility 0s linear .6s;
+}
+.reveal .slides section .fragment.visible:not(.carousel-steps > *, .focus-swap-steps > *) { filter: none; transition-delay: 0s; }
+.reveal .slides section .fragment.fade-out:not(.visible) { filter: none; }
+.reveal .slides section .fragment.fade-out.visible { filter: blur(8px); }
+
+/* ---------- Out of focus: carousel neighbours blur behind the current window ---------- */
+.reveal .carousel-item {
+  --d: max(var(--n) - var(--i), var(--i) - var(--n));
+  filter: blur(calc(min(var(--d), 1) * 12px));
+  transition: opacity .6s ease, filter .7s var(--refine-ease);
+}
+
+/* ---------- Section dividers: a glow rising from one corner ----------
+   Not another accent: a darker, richer shade of the divider's own ground, same hue, so the slide
+   deepens towards the bottom-right corner. */
+.reveal section.divider .theme-bg {
+  --refine-glow: oklch(from var(--slide-bg) calc(l - .09) calc(c * 1.2) h);
+  background:
+    radial-gradient(130% 110% at 100% 100%, var(--refine-glow), color-mix(in oklab, var(--refine-glow) 40%, transparent) 38%, transparent 72%),
+    var(--slide-bg);
+}
+.reveal section.divider.on-dark .theme-bg {
+  --refine-glow: oklch(from var(--slide-bg) calc(l - .07) calc(c * 1.08) h);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal.fade .slides > section, .reveal .slides section .fragment, .reveal .carousel-item { filter: none !important; }
+}
+
+/* ---------- Counter: a small ring and "4 / 77" in the bottom-right corner, audience views only ---------- */
+.reveal .slides > .slide-counter {
+  position: absolute; right: 32px; bottom: 28px; z-index: 30; display: flex; align-items: center; gap: 7px;
+  pointer-events: none; font-family: var(--font-slide); font-size: 13px; line-height: 1; font-weight: 500;
+  font-variant-numeric: tabular-nums; letter-spacing: .01em; font-variation-settings: "ROND" 20;
+  color: color-mix(in oklab, var(--counter-fg, #2B201A) 44%, var(--counter-bg, #F2ECE0));
+  transition: color .5s ease;
+}
+.slide-counter svg { width: 11px; height: 11px; transform: rotate(-90deg); overflow: visible; }
+.slide-counter-track { fill: none; stroke: color-mix(in oklab, var(--counter-fg, #2B201A) 12%, transparent); stroke-width: 2; }
+.slide-counter-ring {
+  fill: none; stroke: color-mix(in oklab, var(--counter-fg, #2B201A) 72%, var(--counter-bg, #F2ECE0)); stroke-width: 2;
+  stroke-linecap: round; stroke-dasharray: 1 1;
+  stroke-dashoffset: calc(1 - var(--p, 0)); transition: stroke-dashoffset .8s var(--refine-ease, ease);
+}
+.reveal.overview .slides > .slide-counter { display: none; }
+
+/* ---------- Diagram kit (rf-*): white raised nodes, hairline connectors, open chevrons ----------
+   Used by the orchestrator and malleable-how scenes (design/refine/diagrams.py). Geometry is inline; the finish is
+   here, so both diagrams share it. Everything stays at full strength once built. */
+.reveal .ft-slide {
+  --rf-card: color-mix(in srgb, var(--theme-paper, #F2ECE0) 18%, white);
+  --rf-raise: 0 0 0 .5px rgb(43 32 26 / .13), 0 1px 2px rgb(43 32 26 / .06), 0 10px 22px -8px rgb(43 32 26 / .22);
+  --rf-raise-sm: 0 0 0 .5px rgb(43 32 26 / .12), 0 1px 2px rgb(43 32 26 / .05), 0 6px 14px -6px rgb(43 32 26 / .18);
+}
+.reveal .ft-slide :is(.rf-node, .rf-pill, .rf-tile) {
+  position: absolute; display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box;
+  font-family: var(--font-body); font-size: 24px; line-height: 1; white-space: nowrap; color: var(--diag-fg);
+}
+.reveal .ft-slide .rf-node { background: var(--rf-card); border-radius: 14px; box-shadow: var(--rf-raise); }
+.reveal .ft-slide .rf-node.is-round { border-radius: 50%; }
+.reveal .ft-slide .rf-node.is-repo { font-weight: 600; }
+/* Pills take their own text's width, with even padding; solid colours carry no shadow (only white nodes lift). */
+.reveal .ft-slide .rf-pill { height: 40px; padding: 0 18px; border-radius: 999px; }
+.reveal .ft-slide .rf-pill.is-a3 { background: var(--diag-a3); color: var(--diag-on-a3); }
+.reveal .ft-slide .rf-tile { border-radius: 12px; }
+.reveal .ft-slide .rf-tile.is-a1 { background: var(--diag-a1); color: var(--diag-on-a1); }
+.reveal .ft-slide .rf-tile.is-a2 { background: var(--diag-a2); }
+.reveal .ft-slide .rf-tile.is-a3 { background: var(--diag-a3); }
+.reveal .ft-slide .rf-label { position: absolute; font-family: var(--font-body); font-size: 20px; line-height: 1; white-space: nowrap; color: var(--slide-haze, var(--diag-muted)); }
+.reveal .ft-slide .rf-label.is-body { font-size: 24px; line-height: 1.2; }
+.reveal .ft-slide svg .rf-line { fill: none; stroke: var(--diag-line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.reveal .ft-slide svg .rf-line.is-loop { stroke: color-mix(in srgb, var(--diag-a3) 62%, var(--diag-fg)); }
+.reveal .ft-slide svg .rf-bar { fill: var(--diag-a2); }
+.reveal .ft-slide svg .rf-sparkle { fill: var(--diag-on-a3); }
+
+/* ---------- The branching graphic (slide-3-2): builds in with a stagger ----------
+   The original subway map, unchanged: the chat line draws on and its stops follow it, then each branch draws from
+   where it forks, its stops pop in as it passes and the loops land last. Delays come from each mark's x position
+   (generated by design/refine/branch_css.py). Off-screen, and in the editor, everything simply shows. */
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :is(path, circle) { transform-box: fill-box; transform-origin: center; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(1) { animation: rf-draw 1s var(--refine-ease) 0.60s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(2) { animation: rf-draw 1s var(--refine-ease) 0.76s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(3) { animation: rf-draw 1s var(--refine-ease) 0.84s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(4) { animation: rf-draw 1s var(--refine-ease) 1.05s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(5) { animation: rf-draw 1s var(--refine-ease) 1.47s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(6) { animation: rf-draw 1s var(--refine-ease) 1.21s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(7) { animation: rf-pop .45s var(--refine-ease) 0.96s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(8) { animation: rf-pop .45s var(--refine-ease) 1.19s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(9) { animation: rf-pop .45s var(--refine-ease) 1.38s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(10) { animation: rf-pop .45s var(--refine-ease) 1.12s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(11) { animation: rf-pop .45s var(--refine-ease) 1.35s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(12) { animation: rf-pop .45s var(--refine-ease) 1.56s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(13) { animation: rf-pop .45s var(--refine-ease) 1.19s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(14) { animation: rf-pop .45s var(--refine-ease) 1.41s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(15) { animation: rf-pop .45s var(--refine-ease) 1.69s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(16) { animation: rf-pop .45s var(--refine-ease) 1.38s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(17) { animation: rf-pop .45s var(--refine-ease) 1.59s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(18) { animation: rf-pop .45s var(--refine-ease) 1.88s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(19) { animation: rf-pop .45s var(--refine-ease) 1.83s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(20) { animation: rf-pop .45s var(--refine-ease) 1.98s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(21) { animation: rf-pop .45s var(--refine-ease) 2.09s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(22) { animation: rf-pop .5s var(--refine-ease) 1.57s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(23) { animation: rf-pop .5s var(--refine-ease) 1.63s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(24) { animation: rf-pop .5s var(--refine-ease) 1.49s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(25) { animation: rf-pop .5s var(--refine-ease) 1.62s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(26) { animation: rf-pop .5s var(--refine-ease) 2.12s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(27) { animation: rf-pop .5s var(--refine-ease) 2.26s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(28) { animation: rf-draw .9s var(--refine-ease) .15s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(29) { animation: rf-pop .45s var(--refine-ease) .85s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(30) { animation: rf-pop .45s var(--refine-ease) 0.20s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(31) { animation: rf-pop .45s var(--refine-ease) 0.31s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(32) { animation: rf-pop .45s var(--refine-ease) 0.42s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(33) { animation: rf-pop .45s var(--refine-ease) 0.53s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(34) { animation: rf-pop .45s var(--refine-ease) 0.64s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(35) { animation: rf-pop .45s var(--refine-ease) 0.75s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(36) { animation: rf-pop .45s var(--refine-ease) 0.85s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(37) { animation: rf-pop .45s var(--refine-ease) 0.96s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(38) { animation: rf-pop .45s var(--refine-ease) 1.07s both; }
+.reveal .slides section[data-slide-id="slide-3-2"].present .ft-slide > svg > :nth-child(39) { animation: rf-fade .6s var(--refine-soft) 0.30s both; }
+@keyframes rf-draw { from { stroke-dasharray: 1300; stroke-dashoffset: 1300; } to { stroke-dasharray: 1300; stroke-dashoffset: 0; } }
+@keyframes rf-pop { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+@keyframes rf-fade { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .reveal .slides section[data-slide-id="slide-3-2"] .ft-slide > svg > * { animation: none !important; }
+}
+
+/* ---------- Planning sucks: a window covered by a newer one drops out of focus ----------
+   The stacked Copilot screenshots keep their full size; only the ones underneath blur. */
+.reveal .slides section[data-slide-id="planning-problems"] .ft-slide img { transition: opacity .55s var(--refine-soft), filter .7s var(--refine-soft), transform .75s var(--refine-ease); }
+.reveal .slides section[data-slide-id="planning-problems"] .ft-slide img:has(~ img.fragment.visible) { filter: blur(3.5px) saturate(.85); }
+
+/* ---------- Balanced lines ----------
+   Text that runs to more than one line breaks into lines of about equal width, so no word sits alone. */
+.reveal .slides section :is(h1, h2, .sub, .num, .body p, .body li, .ft-slide p, .ft-slide [data-slot], .carousel-caption, .card-desc, .card-title) { text-wrap: balance; }
+
+/* The branching map's blue: a touch deeper than the palette's pale teal, for its lines, loops, arrows and stops. */
+.reveal .slides section[data-slide-id="slide-3-2"] .ft-slide > svg { --map-blue: color-mix(in oklab, var(--diag-a2) 84%, var(--diag-fg)); }
+.reveal .slides section[data-slide-id="slide-3-2"] .ft-slide > svg [stroke="var(--diag-a2)"] { stroke: var(--map-blue); }
+.reveal .slides section[data-slide-id="slide-3-2"] .ft-slide > svg [fill="var(--diag-a2)"] { fill: var(--map-blue); }

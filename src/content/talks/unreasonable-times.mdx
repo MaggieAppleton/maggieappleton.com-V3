@@ -1,0 +1,939 @@
+---
+title: "Speculative Design in Unreasonable Times"
+description: "Why every designer needs a speculative practice while AI capabilities move this fast, and three theories GitHub Next is betting on: thick interfaces for complex problems, graduating out of chat threads, and malleable software"
+type: "talk"
+draft: true
+growthStage: "budding"
+topics: ["Design", "Artificial Intelligence", "Speculative Design", "Tools for Thought", "End-User Programming"]
+startDate: "2026-12-09"
+updated: "2026-12-09"
+conferences: [{ name: "LGTM (GitHub Design Conference)", date: "2026-12-07", location: "Seattle" }]
+cover: "../../images/posts/unreasonable-times/04-speculative-design-in-unreasonable-times.webp"
+---
+
+import ScrollyTalkSection from "../../components/mdx/ScrollyTalkSection.astro";
+import slideImages from "../../data/talks/unreasonable-times.json";
+
+<IntroParagraph>I gave the opening keynote at LGTM, GitHub's internal design conference, about what it means to do design when AI capabilities are shifting faster than our design cycles. Any idea anchored on today's limits has a short shelf life, so I argued that every designer – not only those of us on labs teams – needs to take on some of the habits of speculative design.</IntroParagraph>
+
+The first half is a practical toolkit: collecting weak signals, reasoning through second and third order effects, playing with ideas by inverting, splitting, and exaggerating them, writing your theories down, and prototyping a lot. The second half runs that method on our own field and shares three theories we're currently betting on at [GitHub Next](https://githubnext.com): that solving complex problems requires thicker, more sophisticated interfaces than chat (illustrated by our planning prototypes, Chopin and Noodles), that we'll need to graduate out of managing individual chat threads, and that software will become malleable enough for everyone to have their own version of it.
+
+<ScrollyTalkSection images={slideImages} revealSrc="/talk-decks/unreasonable-times">
+
+<div data-slide="0" data-source-slide="s-c75284" data-fragment="-1">
+
+Hi, I'm Maggie. I'm nominally a Staff Research Engineer at GitHub Next, but I'm actually a designer or design engineer or whatever we call people like us nowadays.
+
+I've been working at GitHub Next for a little over a year now.
+
+</div>
+
+<div data-slide="1" data-source-slide="github-next" data-fragment="-1">
+
+If you don't know about GitHub Next, we are GitHub's R&D or labs team.
+
+It is our job to think about the riskier bets that GitHub could be making beyond normal product horizons, or sensible things that the rest of the org might already be doing.
+
+And then we try to prototype them early to validate if they're even possible, and then whether they're worth pursuing.
+
+</div>
+
+<div data-slide="2" data-source-slide="github-next-projects" data-fragment="-1">
+
+Next has a pretty decent history of prototyping the future early. If you don't know, this is the team that invented the original GitHub Copilot, the first ever AI coding assistant.
+
+</div>
+
+<div data-slide="3" data-source-slide="github-next-projects" data-fragment="0">
+
+They also made GitHub Spark, which is sadly now sunset, but was essentially Lovable before Lovable came along.
+
+</div>
+
+<div data-slide="4" data-source-slide="github-next-projects" data-fragment="1">
+
+They also did Copilot Workspace, which is a kind of task-centric agentic environment way before its time. It looks quite similar to today's agentic coding environments, but years earlier. Again, it sadly got sunset.
+
+</div>
+
+<div data-slide="5" data-source-slide="github-next-projects" data-fragment="2">
+
+And one of the bigger recent projects out of the lab is Agentic Workflows, which allows you to build a software factory using GitHub Actions over your repos.
+
+So this team has a pretty good track record of being correct about future predictions.
+
+</div>
+
+<div data-slide="6" data-source-slide="slide-1-1" data-fragment="-1">
+
+I'm here to talk to you today about doing speculative design in unreasonable times.
+
+</div>
+
+<div data-slide="7" data-source-slide="slide-1-3" data-fragment="-1">
+
+We currently live in an unreasonable time. We are living in a moment where everyone has whiplash from the speed of progress.
+
+Every day we wake up and there is either some new model that's just been released that we need to try out, or there's a new agent harness or ADE or benchmark we have to care about.
+
+And it's very overwhelming. It also makes it very hard to understand today's reality and figure out how to strategically react to it.
+
+</div>
+
+<div data-slide="8" data-source-slide="slide-1-4" data-fragment="-1">
+
+If you look at the data about the pace of agentic development, it's fairly terrifying.
+
+This is a chart showing the longest technical task an agent can do independently and successfully complete at least half the time. This is from METR's research.
+
+We went from three and a half years ago, AI agents barely able to finish a four-minute coding task with GPT-4, to now being able to do over 40 hours of work independently.
+
+</div>
+
+<div data-slide="9" data-source-slide="slide-1-5" data-fragment="-1">
+
+We're also seeing the capabilities are getting significantly cheaper. This data is showing GPQA Diamond questions, which are very hard PhD-level science questions.
+
+About 18 months ago, you would spend $1 and you would be able to get three of these questions right. And now you can get 2,427 of these questions right for $1. For the same price, you're getting way more cognition or intelligence.
+
+It's 725 times cheaper to do the same token work now than it was 18 months ago.
+
+</div>
+
+<div data-slide="10" data-source-slide="slide-1-6" data-fragment="-1">
+
+And of course, we're seeing them get faster. Output speed is going up. It's now almost five and a half times faster than it was a year ago to get the same number of tokens.
+
+And then the time a model takes per task is down, about eight times quicker from July of this year to October.
+
+</div>
+
+<div data-slide="11" data-source-slide="slide-1-8" data-fragment="-1">
+
+These charts are all pointing to very clear trends.
+
+Today's agents can do tasks that take 40 hours, roughly a full working week, but that will soon become a full month or multiple months.
+
+Because they're getting cheaper, we can run more agents per person. We'll find uses for agents that we never could have imaged before.
+
+</div>
+
+<div data-slide="12" data-source-slide="next-rao" data-fragment="-1">
+
+I like this quote from Venkatesh Rao, who's a very kind of legendary online writer, really smart.
+
+He recently wrote this piece called Cognitive Mercantilism that I strongly recommend reading, where he said, "Abundant intelligence changes what people can want in the first place."
+
+</div>
+
+<div data-slide="13" data-source-slide="rao-article" data-fragment="-1">
+
+He compares it to early capitalism, when people assumed there was a fixed amount of wealth to be shared around. They didn't understand that you could create more.
+
+The aristocrats worried that if peasants could afford luxuries like tea and sugar and tobacco, they wouldn't work very hard.
+
+But cheap goods created new wants. People chose to work more so they could buy all this new stuff.
+
+In the same way, many people think there is a fixed amount of intelligence we can make use of. Probably because it's scarce and expensive.
+
+But with vastly more intelligence, and cheap, we'll very likely find lots of new ways to use it that we could never have imagined before.
+
+</div>
+
+<div data-slide="14" data-source-slide="slide-1-9" data-fragment="-1">
+
+The implications for us as designers is that we are trying to make design decisions and product decisions in a world where the ground is shifting under our feet all the time.
+
+Any design ideas that we have today, anything we are trying to prototype or pursue, is anchored on today's capabilities, and those have a very short shelf life.
+
+So we're going to need to get used to continuously modelling and speculating about the future in order to make the correct decisions about what to design next.
+
+</div>
+
+<div data-slide="15" data-source-slide="slide-2-1" data-fragment="-1">
+
+I think this means that everyone right now needs what I would call a speculative scout mindset, because things are moving very fast and it can feel overwhelming. But that doesn't mean we can just give up or opt out.
+
+I think we need to think more like fortune tellers and attempt to read our crystal balls, and at least try to make accurate predictions based on what we know now, to design based on what we know now.
+
+</div>
+
+<div data-slide="16" data-source-slide="slide-2-1-stage-3" data-fragment="-1">
+
+I think it is an extremely unhelpful time to ignore reality and pretend like we are not in a time of exponential change. I think there are some inconvenient truths that we might want to ignore.
+
+</div>
+
+<div data-slide="17" data-source-slide="s-7y0lc7" data-fragment="-1">
+
+For example, some prominent developers say they no longer use PRs and merge directly into main. We might find that an inconvenient truth for GitHub, but I think we should also pay attention to it.
+
+</div>
+
+<div data-slide="18" data-source-slide="s-1b0vk5" data-fragment="-1">
+
+It doesn't mean that everyone does this or believes in it, but it's a signal that we shouldn't flippantly dismiss. This is the world offering us information.
+
+</div>
+
+<div data-slide="19" data-source-slide="section-2" data-fragment="-1">
+
+I want to talk to you about some practical speculative design tools that I personally find helpful when I'm trying to think about designing for an unreasonable future.
+
+</div>
+
+<div data-slide="20" data-source-slide="spec-design-def" data-fragment="-1">
+
+Speculative design, if you've never heard that term before, is a practice that comes more from the product design world.
+
+It's not really about trying to predict the future. It's about trying to draw threads out of the future and make them feel tangible and specific enough to debate and test out.
+
+</div>
+
+<div data-slide="21" data-source-slide="ft-39" data-fragment="-1">
+
+These two books, Speculative Everything and Design Fiction, are kind of canonical material if you are more interested in speculative design.
+
+Speculative Everything comes more from the art world, I would say. It's a little bit more provocative and weird.
+
+But Design Fiction is very practical, very helpful if you do want to look more into this stuff.
+
+</div>
+
+<div data-slide="22" data-source-slide="ft-37" data-fragment="-1">
+
+So here are the tools from speculative design we're going to walk through today: collecting weak signals, second and third order effects, playing with your ideas, and writing down your theories.
+
+</div>
+
+<div data-slide="23" data-source-slide="ft-41" data-fragment="-1">
+
+Weak signals. These are small things that you notice in your information landscape and think, "Oh, there's something interesting happening here that I haven't seen named yet."
+
+This is all about collecting these and paying attention to them and looking for themes across them.
+
+</div>
+
+<div data-slide="24" data-source-slide="ft-42" data-fragment="-1">
+
+Weak signals can be toys or prototypes that other people share. They could be hot takes from X. They could be product announcements, arXiv papers, newsletters, podcasts.
+
+What direction is venture capital flowing? What new startups are you seeing? These can be anything you see in your corner of the internet.
+
+I will say this rewards people who are chronically online. And since you work in AI research and design, I'm afraid you do need to be on X and Hacker News because that is where the news is.
+
+I think if you're not, you're sort of missing out on a lot of important signals.
+
+</div>
+
+<div data-slide="25" data-source-slide="s-aob35f" data-fragment="-1">
+
+Here's an example. Flo made this global keyboard shortcut that summarises what's on his screen in 100 milliseconds using a local Cerebras model.
+
+That felt like a signal to me: wow, that's a new way of using agents that's quite different.
+
+</div>
+
+<div data-slide="26" data-source-slide="ft-43" data-fragment="-1">
+
+In the same week, I saw Google release Gemma, which is a fully local multimodal model that can read images and video and audio.
+
+It runs locally on your Mac, and it can search through everything you've seen. You can say, "Find me a video of a zebra I saw three weeks ago," and it'll find it. That's crazy. And it's also open source.
+
+</div>
+
+<div data-slide="27" data-source-slide="ft-44" data-fragment="-1">
+
+To me, this also connected to the huge Jev hype we saw earlier this year. And of course, Microsoft getting in on it with Microsoft Decision One.
+
+</div>
+
+<div data-slide="28" data-source-slide="ft-45" data-fragment="-1">
+
+To me, these were all related signals. They're giving off the same theme.
+
+</div>
+
+<div data-slide="29" data-source-slide="ft-48" data-fragment="-1">
+
+I think the important bit of weak signals is not just scrolling by them on X, but pausing and looking at them together and saying: based on what I've seen, what can I conclude?
+
+You need to just step back and take a minute and actually process what you're seeing.
+
+</div>
+
+<div data-slide="30" data-source-slide="ft-49" data-fragment="-1">
+
+First, if I look at all these signals, I think we've been sleeping on non-LLM intelligence: decision models, classifiers and embeddings.
+
+These things aren't new, but we've been so focused on frontier language models that we've ignored everything else. And so there's this new energy to pay attention to these other types of AI.
+
+</div>
+
+<div data-slide="31" data-source-slide="ft-49" data-fragment="0">
+
+Second, I would say these models are orders of magnitude faster and cheaper than frontier models, which unlocks completely different use cases.
+
+</div>
+
+<div data-slide="32" data-source-slide="ft-49" data-fragment="1">
+
+Third, I think we're seeing a rise in local, always-on intelligence. There's a new appetite for fast, cheap, local inference.
+
+That's at least what I've concluded from these streams of signals.
+
+You might look at them and reach different conclusions, but it's important to take the moment to actually note down what it is you're seeing.
+
+</div>
+
+<div data-slide="33" data-source-slide="ft-50" data-fragment="-1">
+
+Once you've done that, we can then move into the second tool, which is thinking about second- and third-order effects.
+
+This is saying when something happens, you ask what happens next and then what happens after that. The knock-on effects of the main thing.
+
+</div>
+
+<div data-slide="34" data-source-slide="ft-51" data-fragment="-1">
+
+Let's take the popularity of sandboxed machines and always-on agents like OpenClaw and Muse and ask, what are the second and third order effects of this?
+
+</div>
+
+<div data-slide="35" data-source-slide="ft-52" data-fragment="-1">
+
+One possible second-order effect is that if agents become the main way that everyone browses the web, I think we're likely to give up on CAPTCHAs and just stop trying to block bots from web browsing.
+
+Because if this is everyone's primary way of web browsing, we're not going to be fighting against it.
+
+</div>
+
+<div data-slide="36" data-source-slide="ft-53" data-fragment="-1">
+
+If that happens, then I expect other things to need to happen. Then I think we're going to have to rethink web economics and advertising.
+
+An agent might ask a site for some sports news, and the site could say: "Sure, I'll give you this news if you show this advert about DraftKings to your human."
+
+Sites might also be designed for machines first, with structured data and less emphasis on visual design.
+
+These are kind of third order effects, if we take giving up on CAPTCHAs as the second order effect. That's what I mean by thinking through second and third order effects.
+
+</div>
+
+<div data-slide="37" data-source-slide="ft-54" data-fragment="-1">
+
+Another tool is to play with your ideas. These are going to be slightly cheesy, structured, creative thinking exercises, but they're useful for getting deeper into a theory and picking it apart.
+
+</div>
+
+<div data-slide="38" data-source-slide="ft-55" data-fragment="-1">
+
+First, try inverting the idea.
+
+</div>
+
+<div data-slide="39" data-source-slide="ft-55" data-fragment="0">
+
+List whatever you're assuming and then invert it. So if we said usually we prompt the agents, what happens when the agents prompt us?
+Usually we build the software with agents. What happens when the software builds itself? These are just kind of provocations to get you thinking.
+
+</div>
+
+<div data-slide="40" data-source-slide="ft-55" data-fragment="1">
+
+Another exercise is to split the idea into its parts and look at each one at a time.
+
+</div>
+
+<div data-slide="41" data-source-slide="ft-55" data-fragment="2">
+
+If you take the idea of OpenClaw, it has a sandbox, memory, permissions and initiative.
+
+Isolate memory and think about the different ways it could behave within that system.
+
+Can an agent share memories within a team or a family?
+Can it tactfully forget sensitive facts or details?
+Could an agent choose to delete evidence to protect its human?
+Maybe one day we'll see a court case where someone's OpenClaw is subpoenaed.
+
+If you dig into one specific aspect of a trend or pattern, you end up in more interesting places than trying to think about it as a whole.
+
+</div>
+
+<div data-slide="42" data-source-slide="ft-56" data-fragment="-1">
+
+Another exercise is to maximise and minimise. Play out extreme versions of the future in both directions.
+
+</div>
+
+<div data-slide="43" data-source-slide="ft-56" data-fragment="0">
+
+Our industry loves maximising.
+They *love* the question, what if you had 100,000 agents running? How would that look? What's possible then?
+
+But I think minimising is also helpful too. What if agent intelligence became 10x more expensive? Then we'd have to ration it.
+
+How would we adapt to that? I think applying these different constraints can lead to more interesting ideas about the future.
+
+</div>
+
+<div data-slide="44" data-source-slide="ft-56" data-fragment="1">
+
+Another concept is called Brutethink. This is when you pick a random concept, usually something that's metaphorical or maps onto your idea, and ask how it could change the shape of the future.
+
+</div>
+
+<div data-slide="45" data-source-slide="ft-56" data-fragment="2">
+
+So, for example, if you take a metaphor like seasonal harvesting or farming, you can ask: could my agents work in seasons or harvest rounds, waiting until a piece of work is ripe before you pick it?
+
+Or take the postal service. How do agents mail each other, or who's the Royal Mail for agents?
+
+So mapping a metaphor onto your idea can also take you somewhere really interesting.
+
+</div>
+
+<div data-slide="46" data-source-slide="ft-57" data-fragment="-1">
+
+Two classical books in structured creative thinking exercises are Lateral Thinking and Thinkertoys.
+
+These sound a bit lame until you try them, but they really do help you come up with new ideas. I've actually gotten quite a lot of mileage out of these two books.
+
+</div>
+
+<div data-slide="47" data-source-slide="ft-theories" data-fragment="-1">
+
+The final tool is to clearly write down your theories. Take your loose, messy theories about the future and state them concretely.
+
+Make a specific claim that could be proved right or wrong, and back it up with real evidence. You can use agents to find data and do projections.
+
+Then share it. Ideally in public: a blog, an X post, a conference talk. That holds you to a higher standard, because people who won't take your words in good faith will try to engage with it.
+
+It's also valid to share it internally, in Slack or a GitHub discussion.
+
+Either way, committing ideas to words is what makes them rigorous. It forces you to ask whether your theory is defensible, and to address counter arguments.
+
+</div>
+
+<div data-slide="48" data-source-slide="essays-talks" data-fragment="-1">
+
+Over the years, I've chosen to share my theories through a mix of conference talks and essays.
+
+For example, in 2024, I did this talk called Home-Cooked Software and Barefoot Developers at Local-First Conference.
+
+It predicted a golden age of personal software driven by coding agents, that at the time was not obvious, but we are now in the thick of.
+
+And I get lots of people who message me saying they're building startups to try and work on this. So your words can direct effort, money, and time at futures you care about.
+
+</div>
+
+<div data-slide="49" data-source-slide="essays-talks-gastown" data-fragment="-1">
+
+Another example is this essay I wrote in response to Steve Yegge's Gas Town release, about new agent patterns, orchestrators and the bottlenecks I saw in them.
+
+For me, it clarified where agentic development was headed, and helped other people see the potential for orchestrators. That became a big thing this year.
+
+I'm not saying I caused that rush, but I was part of a rising tide of people pointing us towards different shapes of the future.
+It's a form of soft power: when you clearly state what you believe in and back it up, you're doing work for other people.
+
+You're predicting the future, but you're also influencing it. Name a trend clearly and you can speed it up and funnel more energy towards it, so people build the future you want to see.
+
+</div>
+
+<div data-slide="50" data-source-slide="slide-2-8" data-fragment="-1">
+
+Of course, I think this goes without saying: you should be prototyping a lot. You should be flinging out a couple prototypes a week.
+
+I know you already prototype a lot, so I don't need to preach to the choir much here.
+
+The only thing I'll say is you should make prototypes that make the future feel evocative and tangible.
+
+Don't worry about the code being sloppy, only that the idea is complete and sufficiently interesting to show to other people.
+
+</div>
+
+<div data-slide="51" data-source-slide="section-3" data-fragment="-1">
+
+I want to talk to you about some of the current theories floating around the Next team. I will say this is heavily biased towards what I'm interested in because I wrote the talk.
+Apologies to my colleagues with other pet theories not represented.
+
+</div>
+
+<div data-slide="52" data-source-slide="slide-3-4" data-fragment="-1">
+
+My first theory is that solving complex problems requires thick, sophisticated interfaces.
+
+</div>
+
+<div data-slide="53" data-source-slide="toy-claims-amodei" data-fragment="-1">
+
+The leaders of the frontier labs, when they talk about the promise of AI, usually start by saying it's going to do a mix of curing most cancers...
+
+</div>
+
+<div data-slide="54" data-source-slide="toy-claims-altman" data-fragment="-1">
+
+And solving climate change and colonising space.
+
+These are huge, complex, wicked technological and social problems that are going to require very powerful tools to do sense making and collaboration.
+
+</div>
+
+<div data-slide="55" data-source-slide="slide-3-1" data-fragment="-1">
+
+But then when you look at how these companies are marketing AI tools to us and what they're designed to be really good at, it's always really toy problems. What should I cook for dinner?
+
+</div>
+
+<div data-slide="56" data-source-slide="slide-3-1" data-fragment="0">
+
+Plan me a trip to Rome.
+
+</div>
+
+<div data-slide="57" data-source-slide="slide-3-1" data-fragment="1">
+
+Add a kraken to my lighthouse game.
+
+These are low-stakes, simple problems.
+
+These are things you can solve in a couple of hours, with no deeply intertwined variables or hard tradeoffs or large amounts of data or coordination between lots of people.
+
+This is not the complex problem solving capabilities that we are being promised.
+
+</div>
+
+<div data-slide="58" data-source-slide="specific-interfaces" data-fragment="-1">
+
+Part of this theory is that I think when you have specific difficult problems to solve, you need specific interfaces.
+
+</div>
+
+<div data-slide="59" data-source-slide="s-fdmx2f" data-fragment="-1">
+
+Before I worked at GitHub, I was the founding designer on a product called Elicit, which helped scientists do systematic literature review, which is this process where you read tens of thousands of papers and try to summarise the state of the literature.
+
+It's a really complex process, and it needed a very specific interface where you'd view papers across huge tables and filter and extract data from them.
+
+I think it's a good canonical example of a task where a chat interface doesn't cut it. We did try, but the shape of the task just wasn't a linear conversation.
+
+</div>
+
+<div data-slide="60" data-source-slide="s-fdmx2f" data-fragment="0">
+
+Another favorite example I often show is AlphaFold, exploring predicted protein structures.
+
+Again, this is a complex task with lots of details and bespoke controls that a chat interface could never enable.
+
+</div>
+
+<div data-slide="61" data-source-slide="s-fdmx2f" data-fragment="1">
+
+There's also this wonderful recording of Jacob Collier, an incredible musician, showing his process in Logic Pro, which is an audio editing app.
+
+He makes these long YouTube videos walking through how he has thousands of voice clips he's layering and editing together.
+
+Again, it's a bespoke interface to do one specific task that could not be done in a more generic tool.
+
+I really deeply believe that powerful representations and powerful tools enable new kinds of human thought.
+
+The industry's blind obsession with chat is taking us away from this kind of leverage and power.
+
+</div>
+
+<div data-slide="62" data-source-slide="slide-3-5" data-fragment="-1">
+
+Now some of you might be thinking: but chat is so flexible!
+
+And we have all these rich, dynamic, visual UI components we can pop up inside chat now!
+
+</div>
+
+<div data-slide="63" data-source-slide="slide-3-5" data-fragment="0">
+
+And surely that will make chat sophisticated enough for this complex problem-solving and reasoning that you desire.
+
+</div>
+
+<div data-slide="64" data-source-slide="slide-3-5" data-fragment="1">
+
+Whenever I have to have the "isn't everything going to be chat?" debate with people, I point out that it's a really good low-stakes entry point.
+
+It is flexible enough to accommodate the beginnings of many tasks. But I don't think it scales up in power to do more complex problem-solving.
+I don't think cancer will be solved in a chat app.
+
+</div>
+
+<div data-slide="65" data-source-slide="slide-3-2" data-fragment="-1">
+
+My main critique is that chat is very linear.
+To solve complex problems you need to branch, iterate, combine, explore non-linearly and work over huge volumes of data, and do it collaboratively with other people.
+
+Chat doesn't have great affordances for intertwining people's complex explorations together.
+
+</div>
+
+<div data-slide="66" data-source-slide="s-y8dvac" data-fragment="-1">
+
+So that's my diatribe against chat. It brings me to this next sub-theory, and probably my least spicy one: I think we're clearly seeing that rich, interactive, visual explanations and interfaces are replacing walls of text.
+
+</div>
+
+<div data-slide="67" data-source-slide="ve-slop-table" data-fragment="-1">
+
+Since we're so sure AI is going to solve climate change for us, let's say I came to a powerful model with this question: "Help me understand and compare decarbonisation options."
+
+And it gives me this nice wall of text in return.
+
+</div>
+
+<div data-slide="68" data-source-slide="ve-victor-quote" data-fragment="-1">
+
+To quote Bret Victor (if you haven't seen his work, I need you to go watch all of it immediately): "The wrong way to understand a system is to talk about it and to describe it.
+
+The right way to understand it is to get in there and model it and explore it. And you can't do that in words."
+
+</div>
+
+<div data-slide="69" data-source-slide="ve-cdr-chart" data-fragment="-1">
+
+Instead of a wall of text, I would much prefer an interactive model where I can see all the decarbonisation options and how much we need to get below certain degrees of warming.
+
+How does cost compare to its readiness score, and the scale of it, with some good margin-of-error bars.
+
+This lets us step inside the problem, play with variables and directly manipulate it, in a way that text can't offer.
+
+</div>
+
+<div data-slide="70" data-source-slide="s-kk8fuf" data-fragment="-1">
+
+I feel like I have the same problem with the current ways we try to make decisions with agents.
+
+I'm often presented with this kind of multiple choice question in text about what kind of shadow system I would like implemented in my app.
+
+This is not the right interface to design a set of shadows because it's not showing me anything.
+
+</div>
+
+<div data-slide="71" data-source-slide="slide-3-8" data-fragment="-1">
+
+The ideal interface would be something like this, where I can first of all see the ground truth of what's in my app.
+
+Then I adjust each variable one by one: the opacity, the height, the blur, the color.
+
+And then I can directly save that as a decision.
+
+Similarly, if I'm dealing with animation, I shouldn't be talking about animation in words. I should be touching easing curves and adjusting duration.
+
+I'm sure you all make these kinds of design jigs every day.
+
+But I still don't feel like we have the infrastructure in place for this to be the default experience.
+
+You'll all know you have to do a lot of upfront work to get a high-quality jig out of an agent.
+
+</div>
+
+<div data-slide="72" data-source-slide="slide-3-6b" data-fragment="-1">
+
+I think one of the worst mistakes we're making right now is that we show humans and agents essentially the same interfaces.
+
+When I write a plan with an agent, it's all in text because that's what agents like to work with. They're very good at text.
+
+</div>
+
+<div data-slide="73" data-source-slide="slide-3-6c" data-fragment="-1">
+
+I think of this as a thin interface. There's not a lot of layers between what I'm seeing and what the agent's seeing.
+
+</div>
+
+<div data-slide="74" data-source-slide="slide-3-6d" data-fragment="-1">
+
+We need to make these interfaces thicker.
+
+Agent labor is cheap, so we should spend that cheap, abundant labor constructing rich layers of translation designed for humans.
+
+We should optimize for human understanding and reasoning, because the agent is not the prioritized party in this interaction. We are.
+
+</div>
+
+<div data-slide="75" data-source-slide="chopin-intro" data-fragment="-1">
+
+So this whole theory about complex reasoning and thick, visual interfaces led me to build Chopin, a research prototype for multiplayer planning that I demoed at GitHub Universe this year.
+
+Agents have pretty much solved implementation.
+
+What matters now is planning well.
+
+By that I mean clearly stating the intent of what we want to build, and making the right decisions in that process.
+
+</div>
+
+<div data-slide="76" data-source-slide="planning-problems" data-fragment="-1">
+
+But the way we currently plan with agents felt extremely broken to me.
+
+</div>
+
+<div data-slide="77" data-source-slide="planning-problems" data-fragment="0">
+
+The biggest problem is that we do it alone, in a CLI or desktop app. Our coworkers aren't present in the process.
+
+They can't give us advice or debate different decisions, because all our agentic coding interfaces are designed as single-player experiences.
+
+</div>
+
+<div data-slide="78" data-source-slide="planning-problems" data-fragment="1">
+
+And this interface of linear chat isn't designed for collaborative planning and decision making.
+
+You're presented with an endless series of multiple-choice questions,
+
+</div>
+
+<div data-slide="79" data-source-slide="planning-problems" data-fragment="2">
+
+even though the vast majority of decisions you have to make aren't multiple choice,
+
+</div>
+
+<div data-slide="80" data-source-slide="planning-problems" data-fragment="3">
+
+without any way to stop and research each option, or explore any of them in depth.
+
+</div>
+
+<div data-slide="81" data-source-slide="planning-problems" data-fragment="4">
+
+And at the end, the agent dumps out a huge wall of text that you didn't write any of.
+
+You're supposed to read the whole thing, then say yes or no to it.
+
+Planning is a very complex problem.
+
+It needs a thicker, more visual interface to do it well.
+
+</div>
+
+<div data-slide="82" data-source-slide="chopin-demo-decisions" data-fragment="-1">
+
+Which is why I made Chopin.
+
+It's a rich multiplayer document editor, and every document is connected to a GitHub repo.
+
+I can have a chat here with my coworkers and my agent, and informally discuss what we want to build.
+
+Decision models watch every message and progressively fill in the plan as we talk.
+
+You can see they've pulled a decision we said we needed to make in the chat into a clear card.
+
+Decisions are a first-class primitive in Chopin.
+
+</div>
+
+<div data-slide="83" data-source-slide="chopin-demo-plan" data-fragment="-1">
+
+The plan is completely editable. It's not trapped behind Markdown.
+
+And we went to a lot of effort to have the Chopin agent make diagrams and visuals, to avoid the wall-of-text problem.
+
+</div>
+
+<div data-slide="84" data-source-slide="chopin-demo-record" data-fragment="-1">
+
+When I make a decision, Chopin rewrites the plan and attributes it to me.
+
+So future agents have a clear log of who decided what.
+
+The goal is that by the time an agent builds it, we've all read and deeply engaged with the plan, not just said yes to a wall of text.
+
+</div>
+
+<div data-slide="85" data-source-slide="chopin-noodles-bridge" data-fragment="-1">
+
+As we were building Chopin, we were posting prototypes in Slack, and the Noodles team saw them and reached out.
+
+They'd just started exploring a collaborative document editor on github.com.
+
+We got on some calls, compared notes, and talked through what we'd discovered while designing Chopin, which I think helped the team define their vision for Noodles.
+
+It's a good example of making your prototypes visible, so people solving similar problems in the company can find them and benefit from what you've already figured out.
+
+</div>
+
+<div data-slide="86" data-source-slide="noodles-demo" data-fragment="-1">
+
+If you look at Noodles, it's pretty similar to Chopin.
+
+It's a space where humans and agents plan together, so you know you're solving the right problems before you send agents off to do the work.
+
+It makes sense for GitHub to be where that early context lives, integrated with the repo, issues, PRs and Copilot.
+
+One of the big things they took from Chopin was decisions as a first-class primitive, with a decision log, which I'm thrilled about.
+
+</div>
+
+<div data-slide="87" data-source-slide="slide-3-12" data-fragment="-1">
+
+Theory number two is that we need to graduate out of managing individual chat threads.
+
+</div>
+
+<div data-slide="88" data-source-slide="s-evd01z" data-fragment="-1">
+
+Right now, every agentic coding tool uses the same format: A list of threads on the left, and chat on the right
+
+</div>
+
+<div data-slide="89" data-source-slide="next-orchestrator" data-fragment="-1">
+
+I think we need to shift out of this thread-centric world.
+
+I'm sure you're hearing more about people using the orchestrator pattern.
+The idea is you only talk to one main agent, your chief of staff, as some people call it.
+
+</div>
+
+<div data-slide="90" data-source-slide="next-orchestrator" data-fragment="0">
+
+The chief talks to project leads.
+The leads manage individual tasks in their own threads and then commit them to the repo.
+
+</div>
+
+<div data-slide="91" data-source-slide="next-orchestrator" data-fragment="1">
+
+And then the software factory has specialty agents that run on triggers or schedules.
+Code review, security, UX checks, or whatever else you like.
+
+This liberates you from babysitting and juggling individual threads.
+This lets us scale up how we use agents without drowning in dozens of thread updates.
+
+Most of this work can happen without notifying us at all.
+
+</div>
+
+<div data-slide="92" data-source-slide="hive-demo-2" data-fragment="-1">
+
+Based on this theory, been building a new prototype at Next called Hive.
+
+It's an ADE, an agentic development environment, designed around this orchestrator pattern.
+
+You only talk to the main orchestrator agent, this cute little guy who sits in your mac notch. And it delegates the work to project leads who in turn spin up task threads.
+
+There's also a space called a deck.
+If a thread needs your attention, it puts a card on your deck.
+
+</div>
+
+<div data-slide="93" data-source-slide="s-5zegxm" data-fragment="-1">
+
+It can surface two kinds of cards: decision cards and proofs.
+
+Decisions are choices you need to make, a little card that lays out your options.
+You can pick one or write feedback if you don't like the options.
+
+Proofs come after it's finished the work, so they can show evidence, including screenshots. You can check that it was done correctly.
+
+This only shows us what we need to see.
+I think it respects human attention more.
+
+I've been working in this system for about two weeks. I find it much less stressful and fragmented than thread babysitting.
+
+</div>
+
+<div data-slide="94" data-source-slide="theory-3-malleable" data-fragment="-1">
+
+My final big theory is we're all going to expect our software to be malleable.
+
+Especially for developers and designers, I don't think pre-baked software that you have no authorship over will be acceptable for very long.
+
+</div>
+
+<div data-slide="95" data-source-slide="malleable" data-fragment="-1">
+
+The idea of malleable software has been around for a long time. We just couldn't realise it before.
+
+The philosophy is essentially that software should be as easy to change as it is to use.
+
+We've always known different people need different interfaces. A back-end developer, a front-end developer, a designer and a PM all need to see very different things.
+
+So far we've muddled through with good-enough interfaces that meet everyone's baseline needs.
+
+</div>
+
+<div data-slide="96" data-source-slide="malleable-how" data-fragment="-1">
+
+But with agents, malleability is finally possible.
+
+You can provide a core set of functionality...
+
+</div>
+
+<div data-slide="97" data-source-slide="malleable-how" data-fragment="0">
+
+And then layer extensions on top, just like VSCode and Obsidian have done for years.
+
+But you can also ship an agent that helps manage those extensions based on what each user needs and helps them create new ones.
+
+</div>
+
+<div data-slide="98" data-source-slide="malleable-how" data-fragment="1">
+
+So every person gets their own version of a shared app, one that learns from how they work and evolves over time.
+
+Without malleable systems, people end up trying to wholesale rebuild apps from the ground up when they don't do what they want.
+
+I think we're seeing this play out with the ADE market.
+
+Everyone and their mother is building their own custom agent control plane because they're trying out different ways of working that Copilot, Claude or Codex aren't currently designed for.
+
+</div>
+
+<div data-slide="99" data-source-slide="slide-3-14" data-fragment="-1">
+
+This malleability-first approach is actually one of the core theories of Hive.
+
+We've made it fully extensible. The core is extremely minimal. It's a similar philosophy to Pi.
+
+And everything else, from specific harnesses to computer use or dictation, is considered an extension.
+
+You and your agents can build whatever you want on top. Extensions can change almost anything.
+
+So instead of trying to become the best possible ADE with the most features, it's instead a toolkit for developers to create their own ideal ADE.
+
+</div>
+
+<div data-slide="100" data-source-slide="section-4" data-fragment="-1">
+
+Okay, I need to start wrapping this up.
+
+To conclude, I want to point out that it is everyone's job to predict and prototype the future, not just people on labs teams.
+
+There is no monopoly on predictions and prototyping.
+
+</div>
+
+<div data-slide="101" data-source-slide="slide-4-4" data-fragment="-1">
+
+And if I get to leave you with one question to ask yourself, it would be:
+
+How can you build environments for people to think better, higher-quality thoughts in?
+
+By this I mean: how can you help them make hard, consequential decisions that have real knock-on effects?
+
+How can you help them reason over enormous amounts of agent outputs and data?
+
+And how can you design for collaboration and positive sum efforts from the start, not as an afterthought?
+
+Software development is all hard decisions and team alignment problems and untangling complexity. So we are most in need of exceptional solutions here.
+
+</div>
+
+<div data-slide="102" data-source-slide="slide-4-7" data-fragment="-1">
+
+Thank you very much for listening! Come talk to me after if you have questions or want to see more of what Next is working on.
+
+</div>
+
+</ScrollyTalkSection>
