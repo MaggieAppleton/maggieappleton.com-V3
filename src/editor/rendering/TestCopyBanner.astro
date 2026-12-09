@@ -7,7 +7,7 @@ const text = copyBannerText(copy);
 ---
 
 {text && (
-	<div class="editor-test-copy" role="alert" data-editor-test-copy={copy?.lane ?? copy?.name}>
+	<div class="editor-test-copy" role="note" aria-label="Test copy warning" data-editor-test-copy={copy?.lane ?? copy?.name}>
 		<strong>{text}</strong>
 		<span>{copy?.savesAllowed ? "Saves go to this copy only." : "Saving is off."}</span>
 	</div>
