@@ -34,6 +34,8 @@ function plainTextField(element, label, onChange) {
 }
 
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
+const reloadedKey = (documentId) => `local-writing-editor:reloaded-from-disk:${documentId}`;
+const HISTORY_KEEP_TIMEOUT = 5000;
 
 function parses(source) {
 	try { createSourceDocument(source); return true; }
@@ -242,7 +244,9 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 	}, [adapterState.key]);
 
 	article.dataset.editorLive = "true";
-	function restoreRecovery(candidate) {
+	async function restoreRecovery(candidate) {
+		// The text on screen goes to History before a browser copy replaces it.
+		await keepInHistory(browserCopy(session.snapshot()), "pre-restore");
 		try {
 			const recoveredAdapter = createRecoveryAdapter({ candidate,
 				originalSource: boot.document.source, originalRegistry: originalRegistry.current });
@@ -265,16 +269,41 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 
 	function restoreScroll() {
 		try {
+			if (sessionStorage.getItem(reloadedKey(boot.documentId))) {
+				sessionStorage.removeItem(reloadedKey(boot.documentId));
+				const notice = "The file changed on disk, so the editor reloaded it. The text you had is in History.";
+				setProtectedWarning(notice);
+				setTimeout(() => setProtectedWarning((shown) => (shown === notice ? null : shown)), 8000);
+			}
+		} catch { /* The notice is a convenience. */ }
+		try {
 			const saved = sessionStorage.getItem(scrollKey(boot.documentId));
 			if (saved === null) return;
 			sessionStorage.removeItem(scrollKey(boot.documentId));
 			window.scrollTo({ top: Number(saved) || 0, behavior: "instant" });
 		} catch { /* Scroll position is a convenience. */ }
 	}
-	function reloadPage() {
-		try { sessionStorage.setItem(scrollKey(boot.documentId), String(window.scrollY)); }
-		catch { /* Scroll position is a convenience. */ }
+	function reloadPage({ fromDisk = false } = {}) {
+		try {
+			sessionStorage.setItem(scrollKey(boot.documentId), String(window.scrollY));
+			if (fromDisk) sessionStorage.setItem(reloadedKey(boot.documentId), "1");
+		} catch { /* Scroll position is a convenience. */ }
 		location.reload();
+	}
+	/**
+	 * Before the page replaces what's on screen, History keeps that text (once:
+	 * text already kept is skipped). Resolves false if History didn't answer.
+	 */
+	async function keepInHistory(source, reason = "pre-reload") {
+		if (typeof source !== "string") return false;
+		let timer;
+		try {
+			await Promise.race([transportRef.current.history.keep(source, reason), new Promise((_, reject) => {
+				timer = setTimeout(() => reject(new Error("History did not answer")), HISTORY_KEEP_TIMEOUT);
+			})]);
+			return true;
+		} catch { return false; }
+		finally { clearTimeout(timer); }
 	}
 	function lockWriting(locked) {
 		for (const element of [article, document.querySelector(".title-container")]) {
@@ -332,15 +361,28 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 			setProtectedWarning("The file on disk has an MDX syntax error. Fix it there and the editor will catch up, or keep your edits here.");
 			return settle();
 		}
-		if (!live.dirty && !live.uncertain && conflict.base === undefined && live.source === live.baseSource) {
+		const mergeOrSettle = (current) => {
+			const base = conflict.base !== undefined ? conflict.base : current.baseSource;
+			const merged = typeof base === "string" ? mergeSources(base, current.source, conflict.source) : null;
+			if (!merged?.clean) return settle();
+			void saveResolution(merged.source).then((saved) => { if (!saved) settle(); });
+		};
+		const clean = (current) => !current.dirty && !current.uncertain && conflict.base === undefined
+			&& current.source === current.baseSource;
+		if (!clean(live)) return mergeOrSettle(live);
+		// Even saved text is kept in History before the disk version replaces it,
+		// in case the outside change was a mistake (an older copy written back).
+		void keepInHistory(live.source).then((kept) => {
+			const current = session.snapshot();
+			if (current.conflict !== conflict) return;
+			if (!kept) {
+				setProtectedWarning("The file changed on disk, but History couldn’t keep your text first, so the editor hasn’t reloaded. Copy your text, then reload.");
+				return settle();
+			}
+			if (!clean(current)) return mergeOrSettle(current);
 			session.acceptDisk(conflict);
-			reloadPage();
-			return;
-		}
-		const base = conflict.base !== undefined ? conflict.base : live.baseSource;
-		const merged = typeof base === "string" ? mergeSources(base, live.source, conflict.source) : null;
-		if (!merged?.clean) return settle();
-		void saveResolution(merged.source).then((saved) => { if (!saved) settle(); });
+			reloadPage({ fromDisk: true });
+		});
 	}, [state.conflict, state.resolving, Boolean(state.inFlight), settledConflict]);
 
 	function keepMine() {
@@ -357,9 +399,12 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 		void saveResolution(resolved);
 	}
 
-	function acceptDisk(backupPrepared) {
+	async function acceptDisk(backupPrepared) {
 		const live = session.snapshot();
 		if (!live.conflict) return;
+		// The version not kept also goes to History, beside the browser copy.
+		await keepInHistory(browserCopy(live));
+		if (session.snapshot().conflict !== live.conflict) return;
 		try {
 			// A stored browser copy, or a copy the writer made, must exist first.
 			session.acceptDisk(live.conflict, { requireArchive: !backupPrepared });

@@ -5,11 +5,26 @@ import { EditorServiceError } from "./errors.mjs";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const SNAPSHOT_ID = /^\d{13}-[a-f0-9]{12}(?:-\d+)?$/;
-const REASONS = new Set(["save", "before-overwrite", "before-restore", "restore"]);
+const REASONS = new Set(["save", "before-overwrite", "before-restore", "restore", "pre-reload", "pre-restore"]);
+/** Reasons the editor page may record itself, before it replaces what is on screen. */
+export const CLIENT_REASONS = new Set(["pre-reload", "pre-restore"]);
 export const DEFAULT_MAX_SNAPSHOTS = 100;
 
 function serviceError(status, code, message) {
 	return new EditorServiceError(status, code, message);
+}
+
+/**
+ * Keep the editor's on-screen text before the page replaces it (a reload, a
+ * browser-copy restore). Writes only to history, so test copies may do it too.
+ */
+export async function keepOnScreenText({ index, history, documentId, source, reason }) {
+	if (typeof source !== "string" || !CLIENT_REASONS.has(reason)) {
+		throw serviceError(400, "invalid_history_entry", "Invalid history entry");
+	}
+	await index.resolve(documentId);
+	const kept = await history.record({ documentId, source, reason, skipIfKnown: true });
+	return { documentId, kept: Boolean(kept), snapshotId: kept?.id ?? null };
 }
 
 export function countWords(source) {
@@ -74,8 +89,11 @@ export function createHistoryStore({ projectRoot, fs = defaultFs, maxSnapshots =
 		return entries.slice(excess);
 	}
 
-	/** Returns the new snapshot's metadata, or null when it duplicated the latest one. */
-	function record({ documentId, source, reason = "save" }) {
+	/**
+	 * Returns the new snapshot's metadata, or null when it duplicated the latest
+	 * one (or, with `skipIfKnown`, any kept version).
+	 */
+	function record({ documentId, source, reason = "save", skipIfKnown = false }) {
 		return serialize(documentId, async () => {
 			try {
 				if (typeof source !== "string" || !REASONS.has(reason)) return null;
@@ -85,6 +103,7 @@ export function createHistoryStore({ projectRoot, fs = defaultFs, maxSnapshots =
 				const contentHash = sha(source);
 				const latest = entries.at(-1);
 				if (latest?.hash === contentHash) return null;
+				if (skipIfKnown && entries.some((entry) => entry.hash === contentHash)) return null;
 				const timestamp = Math.max(now(), (latest?.timestamp ?? 0));
 				let id = `${timestamp}-${contentHash.slice(0, 12)}`;
 				for (let n = 1; entries.some((entry) => entry.id === id); n++) id = `${timestamp}-${contentHash.slice(0, 12)}-${n}`;

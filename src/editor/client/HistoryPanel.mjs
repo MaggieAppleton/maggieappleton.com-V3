@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { collapseDiff, diffLines, relativeTime } from "./history-diff.mjs";
 
-const REASON_LABELS = { "before-overwrite": "Before a save", "before-restore": "Before a restore", restore: "Restored version" };
+const REASON_LABELS = { "before-overwrite": "Before a save", "before-restore": "Before a restore", restore: "Restored version",
+	"pre-reload": "Before a reload", "pre-restore": "Before a browser copy restore" };
 
 function deltaLabel(snapshot) {
 	if (!snapshot.wordDelta) return "";
