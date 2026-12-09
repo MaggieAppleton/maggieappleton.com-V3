@@ -24,6 +24,14 @@ Run `npm run setup:hooks` once per clone to install the local pre-push check.
 
 Before creating a PR, use the [PR hygiene skill](.agents/skills/pr-hygiene/SKILL.md) to clean up process notes and review changed tests.
 
+## Maggie's writing sessions
+
+Maggie writes in the local editor on the main checkout's dev server (port 4321). Text that looks overwritten is as bad as text that is.
+
+- Never open dev-server pages in Hive workspace panes (no `show_url`) while she may be writing. Verify headlessly with Playwright on your own port.
+- Never stop or restart the dev server on port 4321, and never edit content files in the main checkout that she may have open.
+- Test the editor only on disposable copies of content: the e2e fixtures (`tests/editor/fixture-project.mjs`) or a lane. An editor served from a lane or other worktree shows a red "Test copy" banner and refuses saves unless `EDITOR_ALLOW_WORKTREE_SAVES=1` is set.
+
 ## Content Collections
 
 - **Essays** - Opinionated, longform narrative writing with an agenda

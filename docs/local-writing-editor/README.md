@@ -10,6 +10,12 @@ Changes autosave once you have stopped typing for 20 seconds, and straight away 
 
 The file can change elsewhere while it is open, for example in another editor, another tab, or through git. If you have no unsaved writing, the editor reloads to show the new file. If you do, it merges your writing with the file on disk, paragraph by paragraph, and saves the result. If both sides changed the same passage, the dock asks you to choose. **Keep my edits** saves your version of that passage and keeps every other change from disk. **Use file on disk** loads the file as it is. Either way, the version you don't keep is set aside in the dock, where you can copy or download it.
 
+Only the main checkout is your writing. An editor served from a lane or any other worktree, or from a folder outside git, shows a red banner ("Test copy from lane <name>. This is not your essay.") and refuses every save, restore and checkpoint. Set `EDITOR_ALLOW_WORKTREE_SAVES=1` to let such a copy save; the banner stays. The main dev server ignores file changes under `.lane/` and `.vercel/`, so other worktrees' builds can't reach it.
+
+Each document is writable in one tab at a time. A second tab on the same document is read-only and says "Already open in another tab". **Take over** asks the first tab to save; once it has (or has kept a browser copy, which the new tab then offers), the first tab goes read-only and the second reloads with the latest text.
+
+Whenever the editor replaces what's on screen (a reload after the file changed on disk, **Use file on disk**, or restoring a browser copy), it first keeps the on-screen text in History, marked "Before a reload" or "Before a browser copy restore". If History can't be reached, a disk change doesn't reload the page; the dock asks you instead.
+
 Unsaved recovery copies are stored in this browser for the current local origin. When you recover one, it is merged with the current file in the same way.
 
 To check changes, run `npm run test:editor`, `npm run test:editor:e2e`, and `npm run build:local`. Browser tests work in disposable project copies; they do not edit authored content in this checkout.
