@@ -15,7 +15,7 @@ import { WritingJsxNode } from "./writing-jsx-node.mjs";
 import { $quoteOf, $unwrapQuotes, $wrapInQuote } from "./quote-blocks.mjs";
 
 const h = React.createElement;
-const MENU_WIDTH = 228;
+const MENU_WIDTH = 266;
 const MENU_HEIGHT = 44;
 const EDGE = 12;
 
@@ -263,7 +263,7 @@ function SelectionMenu() {
 		convertBlocks(() => menu.heading === tag ? $createParagraphNode() : $createHeadingNode(tag));
 	}
 	return createPortal(h("div", {
-		ref: menuRef, className: "local-selection-menu", style: { left: menu.left, top: menu.top },
+		ref: menuRef, className: menu.caret ? "local-selection-menu local-selection-menu-caret" : "local-selection-menu", style: { left: menu.left, top: menu.top },
 		"data-testid": "selection-menu",
 	}, h(ButtonGroup, { "aria-label": "Selection formatting" }, menu.caret
 		? button("Quote", QuotesIcon, true, toggleQuote)

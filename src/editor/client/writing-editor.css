@@ -385,7 +385,7 @@
 	position: fixed;
 	z-index: 55;
 	box-sizing: border-box;
-	width: min(228px, calc(100vw - 24px));
+	width: min(266px, calc(100vw - 24px));
 	padding: 4px;
 	border: 1px solid #343841;
 	border-radius: 9px;
@@ -393,18 +393,21 @@
 	box-shadow: 0 2px 5px rgb(0 0 0 / 18%), 0 12px 28px rgb(0 0 0 / 20%);
 }
 #local-writing-editor .local-selection-menu:has(.wa-word-finder-trigger) {
-	width: min(360px, calc(100vw - 24px));
+	width: min(398px, calc(100vw - 24px));
 }
+#local-writing-editor .local-selection-menu.local-selection-menu-caret { width: auto; }
+#local-writing-editor .local-selection-menu-caret .local-selection-word-finder { display: none; }
 #local-writing-editor .local-selection-menu .local-link-button-group {
 	display: grid;
-	grid-template-columns: repeat(6, minmax(0, 1fr));
+	grid-template-columns: repeat(7, minmax(0, 1fr));
 	width: 100%;
 	border: 0;
 	background: transparent;
 }
 #local-writing-editor .local-selection-menu:has(.wa-word-finder-trigger) .local-link-button-group {
-	grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(110px, 140px);
+	grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(110px, 140px);
 }
+#local-writing-editor .local-selection-menu-caret .local-link-button-group { grid-template-columns: 34px; }
 #local-writing-editor .local-selection-menu .local-link-button {
 	width: auto;
 	min-width: 0;
