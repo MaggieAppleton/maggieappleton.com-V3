@@ -37,5 +37,6 @@ export const assistConfig = {
 			generator: { provider: "openai", model: openAIModel },
 		},
 	},
-	timing: { sentenceIdleMs: 1500, documentIdleMs: 8000 },
+	// Assist reruns wait for a real pause in writing, never mid-sentence.
+	timing: { sentenceIdleMs: 20_000, documentIdleMs: 30_000 },
 };

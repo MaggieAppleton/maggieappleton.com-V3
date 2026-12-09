@@ -67,6 +67,8 @@ export function createRoleGradientOverlay({ wrapper, root, rangeForAnnotation,
 		ResizeObserver = globalThis.ResizeObserver,
 		requestFrame = globalThis.requestAnimationFrame?.bind(globalThis) ?? ((callback) => setTimeout(callback, 0)),
 		cancelFrame = globalThis.cancelAnimationFrame?.bind(globalThis) ?? clearTimeout,
+		// While true, layout changes wait for the owner's next explicit refresh.
+		deferWhile = () => false,
 } = {}) {
 	if (!wrapper || !root || !document || typeof rangeForAnnotation !== "function") {
 		throw new TypeError("Role gradients need a wrapper, editor root, document, and range resolver");
@@ -88,7 +90,7 @@ export function createRoleGradientOverlay({ wrapper, root, rangeForAnnotation,
 	document.fonts?.ready?.then(() => schedule()).catch(() => {});
 
 	function schedule() {
-		if (destroyed || frame !== null) return;
+		if (destroyed || frame !== null || deferWhile()) return;
 		frame = requestFrame(() => { frame = null; refresh(); });
 	}
 	function refresh() {

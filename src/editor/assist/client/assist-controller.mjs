@@ -93,6 +93,7 @@ export function plainParagraphSelection(block, model) {
 export function createAssistController({ editor, wrapper, transport, documentId, pathname, title, config,
 	enabledTools = {}, dismissals = [], onHover = () => {}, onPin = () => {} }) {
 	const model = createSentenceModel(editor);
+	let destroyed = false;
 	let enabledChecks = activeChecks(enabledTools.checks);
 	let jumpTimer;
 	let jumpFrame;
@@ -117,8 +118,11 @@ export function createAssistController({ editor, wrapper, transport, documentId,
 				: annotation.tool === "links" ? "wa-link"
 				: `wa-${annotation.tool}-${annotation.kind}` });
 	const root = editor.getRootElement();
-	const roleGradients = createRoleGradientOverlay({ wrapper, root, rangeForAnnotation: roleVisualRange, minShown: roleMinShown });
-	const markers = createMarkerOverlay({ wrapper,
+	// Nothing Assist draws moves while the writer types; the model refreshes it all once they pause.
+	const deferWhile = () => model.isSettling();
+	const roleGradients = createRoleGradientOverlay({ wrapper, root, rangeForAnnotation: roleVisualRange,
+		minShown: roleMinShown, deferWhile });
+	const markers = createMarkerOverlay({ wrapper, deferWhile,
 		rangeForAnnotation: (annotation) => annotation.tool === "checks" && annotation.kind === "cliche"
 			&& annotation.target?.type === "span" ? model.rangeFor(annotation.target.sentenceId) : rangeForAnnotation(annotation),
 		marginLeftForAnnotation: (annotation) => {
@@ -174,9 +178,10 @@ export function createAssistController({ editor, wrapper, transport, documentId,
 		})),
 		judge: (request, options) => transport.judge(request.tools.includes("checks")
 			? { ...request, enabledChecks: [...enabledChecks] } : request, options),
-		onAnnotations: (annotations, meta) => {
-			if (meta.tools.length) store.applyResult(annotations, meta);
-		},
+		// A result that lands mid-sentence waits for the pause rather than redrawing under the caret.
+		onAnnotations: (annotations, meta) => model.whenSettled(() => {
+			if (!destroyed && meta.tools.length) store.applyResult(annotations, meta);
+		}),
 		onClear: (toolId) => store.clearTool(toolId),
 	});
 	const unsubscribeModel = model.subscribe((snapshot) => {
@@ -407,7 +412,10 @@ export function createAssistController({ editor, wrapper, transport, documentId,
 				window.scrollTo({ top, behavior: reducedMotion ? "auto" : "smooth" });
 			});
 		},
+		/** True while the writer is typing; callers should not measure Assist ranges then. */
+		isSettling: () => model.isSettling(),
 		destroy() {
+			destroyed = true;
 			if (jumpTimer) clearTimeout(jumpTimer);
 			if (jumpFrame) cancelAnimationFrame(jumpFrame);
 			CSS.highlights.delete("wa-jump");

@@ -225,20 +225,65 @@ function domTextPoint(editor, lexicalPoint) {
 	return last ? { node: last, offset: last.textContent.length } : null;
 }
 
-/** Register one update listener and resolve fresh DOM nodes for every range call. */
-export function createSentenceModel(editor) {
+/** How long the writer must pause before Assist re-reads the document. */
+export const SENTENCE_MODEL_IDLE_MS = 1000;
+
+const defaultModelClock = {
+	now: () => globalThis.performance?.now?.() ?? Date.now(),
+	setTimer: (callback, delay) => globalThis.setTimeout(callback, delay),
+	clearTimer: (id) => globalThis.clearTimeout(id),
+};
+
+/**
+ * Register one update listener and resolve fresh DOM nodes for every range call.
+ * Typing only marks the snapshot stale: rebuilding the whole document and
+ * repositioning every overlay on each keystroke blocked typing on long essays.
+ * Subscribers hear about edits once the writer pauses for `idleMs`.
+ */
+export function createSentenceModel(editor, { idleMs = SENTENCE_MODEL_IDLE_MS, clock = defaultModelClock } = {}) {
 	let snapshot = { blocks: [] };
+	let published = snapshot;
+	let stale = false;
+	let lastEditAt = -Infinity;
+	let timer = null;
+	let destroyed = false;
 	const subscribers = new Set();
-	function rebuild(editorState) {
-		const previous = snapshot;
-		editorState.read(() => { snapshot = buildSentenceSnapshot($getRoot()); });
-		for (const listener of subscribers) listener(snapshot, changedSince(snapshot, previous));
+	const settledCallbacks = [];
+	function rebuild() {
+		editor.getEditorState().read(() => { snapshot = buildSentenceSnapshot($getRoot()); });
+		stale = false;
 	}
-	const unregister = editor.registerUpdateListener(({ editorState }) => rebuild(editorState));
-	rebuild(editor.getEditorState());
+	function current() {
+		if (stale) rebuild();
+		return snapshot;
+	}
+	function publish() {
+		timer = null;
+		if (destroyed) return;
+		const waited = clock.now() - lastEditAt;
+		if (waited < idleMs) {
+			timer = clock.setTimer(publish, idleMs - waited);
+			return;
+		}
+		const previous = published;
+		published = current();
+		if (published !== previous) {
+			for (const listener of subscribers) listener(published, changedSince(published, previous));
+		}
+		for (const callback of settledCallbacks.splice(0)) callback();
+	}
+	const unregister = editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
+		// Selection-only updates do not change the text Assist reads.
+		if (!dirtyElements.size && !dirtyLeaves.size) return;
+		stale = true;
+		lastEditAt = clock.now();
+		if (timer === null) timer = clock.setTimer(publish, idleMs);
+	});
+	rebuild();
+	published = snapshot;
 	/** Lexical text-node coordinates for an Apply action, without touching the DOM. */
 	function pointsForSpan(sentenceId, startChar = 0, endChar) {
-		const location = snapshot.blocks._locations?.get(sentenceId);
+		const location = current().blocks._locations?.get(sentenceId);
 		if (!location) return null;
 		const length = location.end - location.start;
 		const start = Math.max(0, Math.min(length, startChar));
@@ -259,12 +304,26 @@ export function createSentenceModel(editor) {
 		return range;
 	}
 	return {
-		getSnapshot: () => snapshot,
+		getSnapshot: current,
 		subscribe(listener) { subscribers.add(listener); return () => subscribers.delete(listener); },
+		/** True while the writer is typing and Assist should leave the page alone. */
+		isSettling: () => timer !== null,
+		/** Run once typing pauses, straight away if it already has. */
+		whenSettled(callback) {
+			if (timer === null) callback();
+			else settledCallbacks.push(callback);
+		},
 		rangeFor: (sentenceId) => rangeForSpan(sentenceId),
 		rangeForSpan,
 		pointsForSpan,
-		changedSince: (previous) => changedSince(snapshot, previous),
-		destroy() { unregister(); subscribers.clear(); },
+		changedSince: (previous) => changedSince(current(), previous),
+		destroy() {
+			destroyed = true;
+			if (timer !== null) clock.clearTimer(timer);
+			timer = null;
+			settledCallbacks.length = 0;
+			unregister();
+			subscribers.clear();
+		},
 	};
 }

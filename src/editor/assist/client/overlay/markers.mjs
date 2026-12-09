@@ -52,6 +52,8 @@ function updateButton(entry, item, marker) {
 export function createMarkerOverlay({
 	wrapper, document = wrapper?.ownerDocument ?? globalThis.document, rangeForAnnotation,
 	markerFor, marginLeftForAnnotation = () => null, onActivate, ResizeObserver = globalThis.ResizeObserver,
+	// While true, layout changes wait for the owner's next explicit refresh.
+	deferWhile = () => false,
 } = {}) {
 	if (!wrapper || !document || typeof rangeForAnnotation !== "function" || typeof markerFor !== "function") {
 		throw new TypeError("Marker overlay needs a wrapper, document, range resolver, and marker resolver");
@@ -61,9 +63,9 @@ export function createMarkerOverlay({
 	wrapper.append(layer);
 	let entries = [];
 	const buttons = new Map();
-	const resize = ResizeObserver ? new ResizeObserver(() => refresh()) : null;
+	const resize = ResizeObserver ? new ResizeObserver(() => { if (!deferWhile()) refresh(); }) : null;
 	resize?.observe(wrapper);
-	document.fonts?.ready?.then(() => refresh()).catch(() => {});
+	document.fonts?.ready?.then(() => { if (!deferWhile()) refresh(); }).catch(() => {});
 
 	function clear() {
 		for (const entry of buttons.values()) {

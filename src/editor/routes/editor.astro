@@ -73,7 +73,10 @@ if (origin && documentId) {
 	} catch (error) { renderError = error.message; }
 }
 const bootstrap = origin
-	? JSON.stringify({ token, origin, documentId, document: documentRead }).replaceAll("<", "\\u003c")
+	? JSON.stringify({ token, origin, documentId, document: documentRead,
+		// Browser tests shorten the idle wait; the writer gets the default.
+		autosaveIdleMs: Number(process.env.LOCAL_EDITOR_AUTOSAVE_IDLE_MS) || undefined,
+	}).replaceAll("<", "\\u003c")
 	: null;
 Astro.response.headers.set("Cache-Control", "no-store");
 ---

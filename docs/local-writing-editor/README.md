@@ -4,7 +4,7 @@ Run `npm run dev` and choose **Edit** on an existing note or essay, including a 
 
 Edit the title, description, and supported prose in place. Images, code blocks, tables, embeds, and other components retain their rendered appearance but are read-only. Existing `[[wiki links]]` remain intact; the editor does not insert or retarget them.
 
-Changes autosave after a short pause. Use **Save** or Cmd/Ctrl+S to save immediately. The fixed dock shows save status and opens a details panel for errors.
+Changes autosave once you have stopped typing for 20 seconds, and straight away when you switch to another window or tab or close the page. Use **Save** or Cmd/Ctrl+S to save immediately. Typing is never held up by saving: a save that finishes while you keep writing leaves your text and caret alone. Writing Assist likewise waits for a pause before it re-reads the document or redraws its highlights, and only asks for new suggestions after 20 seconds (sentences) or 30 seconds (whole document) without typing. The fixed dock shows save status and opens a details panel for errors.
 
 **Checkpoint** saves, then asks for a short message (prefilled with the title) and commits only the open document's file to git. Other staged or changed files are left alone, and it never pushes. It reports "Nothing to commit" when the file matches the last commit, refuses during a merge, rebase, cherry-pick or revert, and shows git's own message in the details panel if git fails. Untracked images under `src/images/posts/<slug>/` are not added; the confirmation mentions how many are left out.
 

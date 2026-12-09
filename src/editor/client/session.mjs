@@ -1,5 +1,6 @@
 const RECOVERY_VERSION = 1;
-const SAVE_DELAY = 750;
+/** Autosave waits this long after the last keystroke; Cmd/Ctrl+S, blur, hiding and unload save at once. */
+export const AUTOSAVE_IDLE_MS = 20_000;
 const MAX_DISCARDED = 10;
 
 function defaultClock() {
@@ -10,7 +11,7 @@ function defaultClock() {
 /** Browser-only write ordering and recovery; the server remains the file authority. */
 export function createEditorSession({ documentId, worktreeId, revision, source, save,
 	storage, clock = defaultClock(), writerId = globalThis.crypto.randomUUID(),
-	onState = () => {} } = {}) {
+	autosaveIdleMs = AUTOSAVE_IDLE_MS, onState = () => {} } = {}) {
 	if (!documentId || !worktreeId || !revision || typeof source !== "string" || typeof save !== "function") {
 		throw new TypeError("Editor session needs a read document and save function");
 	}
@@ -48,6 +49,7 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 	let resolving = false;
 	// Keystrokes the editor has not yet exported to source; the writer's text is unsaved already.
 	let pendingExport = false;
+	let lastActivityAt = clock.now();
 
 	const dirty = () => Boolean(pendingExport || conversionError || needsAcknowledgement || buffer !== acknowledgedSource
 		|| (inFlight && inFlight.request.source !== acknowledgedSource));
@@ -112,12 +114,15 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 		clearTimer();
 		if (disposed || composing || conflict || resolving || conversionError || uncertain || pendingExport
 			|| !dirty()) return;
-		timer = clock.setTimeout(() => { timer = null; void flush(); }, SAVE_DELAY);
+		const idleFor = clock.now() - lastActivityAt;
+		timer = clock.setTimeout(() => { timer = null; void flush(); }, Math.max(0, autosaveIdleMs - idleFor));
 	}
 	function edit(nextSource, { engineSnapshot: nextEngineSnapshot,
 		renderedRegionKeys: nextRenderedRegionKeys } = {}) {
 		if (disposed) return;
 		if (typeof nextSource !== "string") throw new TypeError("Editor source must be a string");
+		// Typed edits count from the keystroke (markPending); direct edits count from now.
+		if (!pendingExport) lastActivityAt = clock.now();
 		pendingExport = false;
 		buffer = nextSource;
 		if (inFlight) needsAcknowledgement = true;
@@ -136,7 +141,9 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 	}
 	/** Cheap per-keystroke signal; the full export follows once typing pauses. */
 	function markPending() {
-		if (disposed || pendingExport) return;
+		if (disposed) return;
+		lastActivityAt = clock.now();
+		if (pendingExport) return;
 		pendingExport = true;
 		generation++;
 		clearTimer();
@@ -213,9 +220,10 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 			if (!disposed) notify();
 			const unchangedInvalidCandidate = error?.status >= 400 && error.status < 500
 				&& submittedGeneration === generation;
+			// Writing that continued during the save waits for the next pause.
 			if (!disposed && !conflict && !uncertain && !conversionError
 				&& !unchangedInvalidCandidate && dirty()) {
-				void flush();
+				schedule();
 			}
 		}
 	}

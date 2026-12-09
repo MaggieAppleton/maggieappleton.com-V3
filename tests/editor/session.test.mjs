@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createEditorSession } from "../../src/editor/client/session.mjs";
+import { AUTOSAVE_IDLE_MS, createEditorSession } from "../../src/editor/client/session.mjs";
 
 const documentId = "notes:cozy-web";
 const worktreeId = "worktree-one";
@@ -95,13 +95,14 @@ function acknowledge(call, revision, unchanged = false) {
   });
 }
 
-test("debounces completed edits for exactly 750 ms and flushes immediately", async () => {
+test("autosaves only after AUTOSAVE_IDLE_MS without typing and flushes immediately", async () => {
   const timer = manualClock();
   const saver = deferredSaver();
   const session = makeSession({ timer, save: saver.save });
+  assert.ok(AUTOSAVE_IDLE_MS >= 15_000, "autosave waits for a real pause in writing");
   session.edit("First edit.");
   assert.equal(session.snapshot().dirty, true);
-  await timer.advance(749);
+  await timer.advance(AUTOSAVE_IDLE_MS - 1);
   assert.equal(saver.calls.length, 0);
   await timer.advance(1);
   assert.equal(saver.calls.length, 1);
@@ -117,7 +118,7 @@ test("debounces completed edits for exactly 750 ms and flushes immediately", asy
   await drain();
   assert.equal(saver.calls.length, 2);
   assert.equal(saver.calls[1].request.source, "Second edit.");
-  await timer.advance(750);
+  await timer.advance(AUTOSAVE_IDLE_MS);
   assert.equal(saver.calls.length, 2, "immediate save cancels the debounce timer");
   acknowledge(saver.calls[1], "rev-2");
   await drain();
@@ -134,13 +135,14 @@ test("queues newest text behind one in-flight request and cleans only its own ge
   await drain();
   assert.equal(saver.calls.length, 1);
   session.edit("Newest generation.");
-  await timer.advance(750);
+  await timer.advance(AUTOSAVE_IDLE_MS);
   assert.equal(saver.calls.length, 1, "requests must never overlap");
   acknowledge(saver.calls[0], "rev-1");
   await drain();
   assert.equal(session.snapshot().source, "Newest generation.");
   assert.equal(session.snapshot().dirty, true, "old acknowledgement cannot mark newer text saved");
-  assert.equal(saver.calls.length, 2);
+  await timer.advance(0);
+  assert.equal(saver.calls.length, 2, "text queued past its idle wait saves once the earlier save lands");
   assert.equal(saver.calls[1].request.source, "Newest generation.");
   assert.equal(saver.calls[1].request.baseRevision, "rev-1");
   acknowledge(saver.calls[1], "rev-2");
@@ -150,8 +152,9 @@ test("queues newest text behind one in-flight request and cleans only its own ge
 });
 
 test("a later generation with the same source still needs its own acknowledgement", async () => {
+  const timer = manualClock();
   const saver = deferredSaver();
-  const session = makeSession({ save: saver.save });
+  const session = makeSession({ timer, save: saver.save });
   session.edit("Shared bytes."); // Generation 1.
   invoke(() => session.flush());
   await drain();
@@ -162,6 +165,7 @@ test("a later generation with the same source still needs its own acknowledgemen
   assert.equal(session.snapshot().source, "Shared bytes.");
   assert.notEqual(session.snapshot().status, "Saved",
     "generation 1 acknowledgement cannot certify generation 3");
+  await timer.advance(AUTOSAVE_IDLE_MS);
   assert.equal(saver.calls.length, 2, "queued latest generation needs an equal-source acknowledgement");
   assert.equal(saver.calls[1].request.source, "Shared bytes.");
   acknowledge(saver.calls[1], "rev-1", true);
@@ -187,9 +191,10 @@ test("onState receives settled in-flight cleanup after a save resolves", async (
 });
 
 test("undoing to the old disk bytes while another generation saves stays recoverably unsaved", async () => {
+  const timer = manualClock();
   const storage = memoryStorage();
   const saver = deferredSaver();
-  const session = makeSession({ storage, save: saver.save });
+  const session = makeSession({ timer, storage, save: saver.save });
   session.edit("First generation.");
   invoke(() => session.flush());
   await drain();
@@ -199,6 +204,7 @@ test("undoing to the old disk bytes while another generation saves stays recover
   assert.match([...storage.values.values()].join("\n"), /Original\./);
   acknowledge(saver.calls[0], "rev-1");
   await drain();
+  await timer.advance(AUTOSAVE_IDLE_MS);
   assert.equal(saver.calls.length, 2);
   assert.equal(saver.calls[1].request.source, "Original.");
   assert.equal(saver.calls[1].request.baseRevision, "rev-1");
@@ -278,8 +284,9 @@ test("a clean foreign disk observation waits for explicit engine replacement", a
 });
 
 test("retries an uncertain save with its original candidate before later typing", async () => {
+  const timer = manualClock();
   const saver = deferredSaver();
-  const session = makeSession({ save: saver.save });
+  const session = makeSession({ timer, save: saver.save });
   session.edit("Possibly saved.");
   invoke(() => session.flush());
   await drain();
@@ -299,6 +306,7 @@ test("retries an uncertain save with its original candidate before later typing"
     "retry must resolve the uncertain candidate before newer text");
   acknowledge(saver.calls[1], "rev-1", true);
   await drain();
+  await timer.advance(AUTOSAVE_IDLE_MS);
   assert.equal(saver.calls.length, 3);
   assert.equal(saver.calls[2].request.source, "Typed after request.");
   assert.equal(saver.calls[2].request.baseRevision, "rev-1");
@@ -633,7 +641,7 @@ test("composition saves only completed input and conversion failure keeps the ne
   await timer.advance(1_000);
   assert.equal(saver.calls.length, 0, "incomplete composition must not be submitted");
   session.compositionEnd("中文", { engineSnapshot: "complete" });
-  await timer.advance(750);
+  await timer.advance(AUTOSAVE_IDLE_MS);
   assert.equal(saver.calls.length, 1);
   assert.equal(saver.calls[0].request.source, "中文");
   acknowledge(saver.calls[0], "rev-1");
@@ -669,7 +677,7 @@ test("a rejected candidate does not spin, and a later valid edit can save", asyn
   assert.equal(calls.length, 1, "the same rejected generation must not retry automatically");
 
   session.edit("Valid edit.");
-  await timer.advance(750);
+  await timer.advance(AUTOSAVE_IDLE_MS);
   assert.deepEqual(calls.map((request) => request.source), ["Rejected.", "Valid edit."]);
   assert.equal(session.snapshot().status, "Saved");
   session.dispose();
@@ -856,7 +864,7 @@ test("marking pending keeps the document dirty and blocks autosave until the exp
   assert.equal(saver.calls.length, 0);
   session.edit("Typed text.");
   assert.equal(session.leaveRequest().source, "Typed text.");
-  await timer.advance(750);
+  await timer.advance(AUTOSAVE_IDLE_MS);
   assert.equal(saver.calls.length, 1);
   acknowledge(saver.calls[0], "rev-1");
 });
@@ -869,4 +877,33 @@ test("a leave request carries the latest unsaved source and base revision", () =
   assert.equal(request.source, "Typed in the debounce window.");
   assert.equal(request.baseRevision, "rev-0");
   assert.equal(request.documentId, documentId);
+});
+
+test("a save landing while the writer keeps typing waits for the next pause", async () => {
+  const timer = manualClock();
+  const saver = deferredSaver();
+  const session = makeSession({ timer, save: saver.save });
+  session.edit("Saved first.");
+  invoke(() => session.flush());
+  await drain();
+  // The writer keeps typing while the save is out.
+  session.markPending();
+  session.edit("Saved first. Then more.");
+  acknowledge(saver.calls[0], "rev-1");
+  await drain();
+  assert.equal(saver.calls.length, 1, "a returning save must not start another save mid-typing");
+  for (let keystroke = 0; keystroke < 10; keystroke++) {
+    await timer.advance(5_000);
+    session.markPending();
+  }
+  session.edit("Saved first. Then more and more.");
+  assert.equal(saver.calls.length, 1, "typing keeps postponing autosave");
+  await timer.advance(AUTOSAVE_IDLE_MS - 1);
+  assert.equal(saver.calls.length, 1);
+  await timer.advance(1);
+  assert.equal(saver.calls.length, 2, "autosave runs once the writer has paused for the idle window");
+  assert.equal(saver.calls[1].request.source, "Saved first. Then more and more.");
+  assert.equal(session.snapshot().source, "Saved first. Then more and more.",
+    "a returning save never replaces newer writing");
+  session.dispose();
 });

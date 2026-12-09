@@ -212,6 +212,57 @@ test("sentence ranges resolve current DOM text nodes on demand", () => {
 	model.destroy();
 });
 
+test("typing marks the sentence model stale and rebuilds it once, after the writer pauses", async () => {
+	const editor = createEditor({ namespace: "assist-idle-test", onError: (error) => { throw error; } });
+	let textKey;
+	editor.update(() => {
+		const text = $createTextNode("Blue sky.");
+		textKey = text.getKey();
+		$getRoot().append($createParagraphNode().append(text));
+	}, { discrete: true });
+	let now = 0;
+	const timers = new Map();
+	let nextTimer = 0;
+	const clock = {
+		now: () => now,
+		setTimer(callback, delay) { timers.set(++nextTimer, { at: now + delay, callback }); return nextTimer; },
+		clearTimer(id) { timers.delete(id); },
+	};
+	function advance(ms) {
+		const end = now + ms;
+		for (;;) {
+			const due = [...timers].filter(([, item]) => item.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+			if (!due) break;
+			timers.delete(due[0]);
+			now = due[1].at;
+			due[1].callback();
+		}
+		now = end;
+	}
+	const model = createSentenceModel(editor, { idleMs: 1000, clock });
+	const published = [];
+	let settled = 0;
+	model.subscribe((snapshot) => published.push(snapshot.blocks[0].sentences.map((sentence) => sentence.text)));
+	for (const word of [" Red", " sky", "."]) {
+		editor.update(() => { const node = editor.getEditorState()._nodeMap.get(textKey);
+			node.getWritable().setTextContent(node.getTextContent() + word); }, { discrete: true });
+		advance(300);
+	}
+	assert.equal(published.length, 0, "keystrokes must not rebuild the document or redraw overlays");
+	assert.equal(model.isSettling(), true);
+	model.whenSettled(() => settled++);
+	assert.equal(settled, 0, "Assist results wait for the pause instead of redrawing under the caret");
+	advance(699); // 300 ms already passed since the last keystroke.
+	assert.equal(published.length, 0, "the idle wait counts from the last keystroke");
+	advance(1);
+	assert.deepEqual(published, [["Blue sky.", "Red sky."]]);
+	assert.equal(settled, 1);
+	assert.equal(model.isSettling(), false);
+	editor.update(() => { $getRoot().selectEnd(); }, { discrete: true });
+	assert.equal(model.isSettling(), false, "moving the caret is not an edit");
+	model.destroy();
+});
+
 test("whole-paragraph Apply accepts formatted text but rejects inline code", () => {
 	const editor = createEditor({ namespace: "checks-block-apply-test", onError: (error) => { throw error; } });
 	editor.update(() => {

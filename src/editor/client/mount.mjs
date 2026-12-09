@@ -9,6 +9,7 @@ import { createEditorSession } from "./session.mjs";
 import { createSourceDocument } from "../source/document.mjs";
 import { mergeSources } from "../source/merge.mjs";
 import { createDocumentTransport } from "./document-transport.mjs";
+import { createExportScheduler } from "./export-scheduler.mjs";
 import { sourceForBrowserBackup } from "./backup-source.mjs";
 import { EditorDock, MountFailureDock } from "./editor-dock.mjs";
 import { useWritingMarkers } from "./marker-jump.mjs";
@@ -30,7 +31,6 @@ function plainTextField(element, label, onChange) {
 	element.addEventListener("input", () => onChange(element.innerText));
 }
 
-const EXPORT_DELAY = 200;
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
 
 function parses(source) {
@@ -78,6 +78,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 			revision: boot.document.revision,
 			source: boot.document.source,
 			writerId,
+			autosaveIdleMs: boot.autosaveIdleMs,
 			onState: setView,
 			async save(request) {
 				const submittedAdapter = adapterRef.current;
@@ -96,23 +97,19 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		return sourceForBrowserBackup(copy, Object.hasOwn(copy, "conversionError") ? metadata : {});
 	}
 
-	const exportTimer = useRef(null);
-	// Typing only marks the document unsaved; the full-document export runs once typing pauses.
+	// Typing only marks the document unsaved. The full-document export, which also
+	// writes the browser recovery copy, runs in an idle moment within about two
+	// seconds, never per keystroke. Autosave to disk waits longer (session.mjs).
+	const exporterRef = useRef(null);
+	exporterRef.current ??= createExportScheduler({ run: () => changed() });
 	function changedSoon() {
 		session.markPending();
-		clearTimeout(exportTimer.current);
-		exportTimer.current = setTimeout(() => { exportTimer.current = null; changed(); }, EXPORT_DELAY);
+		exporterRef.current.touch();
 	}
-	function flushExport() {
-		if (exportTimer.current === null) return;
-		clearTimeout(exportTimer.current);
-		exportTimer.current = null;
-		changed();
-	}
+	function flushExport() { exporterRef.current.flush(); }
 
 	function changed(completedComposition = false) {
-		clearTimeout(exportTimer.current);
-		exportTimer.current = null;
+		exporterRef.current.clear();
 		const currentAdapter = adapterRef.current;
 		try {
 			const candidate = currentAdapter.exportSource(metadata);
@@ -142,6 +139,14 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 			if (session.snapshot().composing) queueMicrotask(() => changed(true));
 			else flushExport();
 		};
+		// Leaving the window or tab saves straight away rather than at the next idle autosave.
+		const saveNow = () => {
+			// Mid-composition text still gets a browser recovery copy, but no disk save.
+			if (session.snapshot().composing) { changed(); return; }
+			flushExport();
+			void session.flush();
+		};
+		const hidden = () => { if (document.visibilityState === "hidden") saveNow(); };
 		// Edits typed inside the autosave window would otherwise die with the tab.
 		const pageHide = (event) => {
 			if (!session.snapshot().dirty) return;
@@ -179,6 +184,8 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 		window.addEventListener("beforeunload", beforeUnload);
 		window.addEventListener("pagehide", pageHide);
 		window.addEventListener("keydown", keyboardSave);
+		window.addEventListener("blur", saveNow);
+		document.addEventListener("visibilitychange", hidden);
 		session.pruneRecovery(boot.document.source);
 		const otherRecovery = () => session.recoveryCandidates().filter((candidate) =>
 			candidate.writerId !== writerIdRef.current
@@ -203,8 +210,10 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata }) {
 			window.removeEventListener("storage", storageChanged);
 			window.removeEventListener("beforeunload", beforeUnload);
 			window.removeEventListener("pagehide", pageHide);
-			clearTimeout(exportTimer.current);
+			exporterRef.current.dispose();
 			window.removeEventListener("keydown", keyboardSave);
+			window.removeEventListener("blur", saveNow);
+			document.removeEventListener("visibilitychange", hidden);
 			session.dispose();
 		};
 	}, []);

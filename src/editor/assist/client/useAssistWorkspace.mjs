@@ -209,6 +209,8 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 		const priorDescription = root.getAttribute("aria-describedby");
 		root.setAttribute("aria-describedby", [priorDescription, "wa-role-status"].filter(Boolean).join(" "));
 		const announce = () => {
+			// The store announces again once typing pauses.
+			if (assistController.isSettling()) return;
 			const annotation = assistController.getRoleAtSelection();
 			const rows = roleHoverRows(annotation?.data?.probabilities,
 				assistStatus.config.tools.roles?.thresholds?.minShown);

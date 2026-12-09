@@ -270,6 +270,8 @@ export async function startFixturePreview(projectRoot, build, { timeout } = {}) 
   await mkdir(logDirectory, { recursive: true });
   const child = spawn(process.execPath, [await astroCliPath(projectRoot), "preview", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: projectRoot,
+    // Most specs check what lands on disk, so they autosave after a short pause.
+    env: { ...process.env, LOCAL_EDITOR_AUTOSAVE_IDLE_MS: String(autosaveIdleMs) },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
@@ -306,7 +308,7 @@ export async function startFixturePreview(projectRoot, build, { timeout } = {}) 
  * Starts a development server for a fixture on its own loopback port.
  * Only this spawned process is stopped by the returned `stop` function.
  */
-export async function startFixtureServer(projectRoot, { timeout, port: requestedPort } = {}) {
+export async function startFixtureServer(projectRoot, { timeout, port: requestedPort, autosaveIdleMs = 750 } = {}) {
   if (requestedPort !== undefined) {
     assert.ok(Number.isInteger(requestedPort) && requestedPort > 0 && requestedPort < 65_536, "Fixture server port must be a valid TCP port");
     assert.ok(await portIsFree(requestedPort), `Fixture server port ${requestedPort} is already in use`);
@@ -323,6 +325,8 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
   output += await runFixtureCommand(projectRoot, process.execPath, [join("node_modules/tsx/dist/cli.mjs"), "src/scripts/generate-topics.ts"]);
   const child = spawn(process.execPath, [await astroCliPath(projectRoot), "dev", "--ignore-lock", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: projectRoot,
+    // Most specs check what lands on disk, so they autosave after a short pause.
+    env: { ...process.env, LOCAL_EDITOR_AUTOSAVE_IDLE_MS: String(autosaveIdleMs) },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
