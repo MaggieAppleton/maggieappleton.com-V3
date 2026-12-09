@@ -152,22 +152,20 @@ export function createAssistController({ editor, wrapper, transport, documentId,
 		const button = event.target.closest?.(".writing-assist-marker");
 		if (button && !button.contains(event.relatedTarget)) onHover(null);
 	};
-	const highlightClick = (event) => {
-		const annotation = hitTest.hitTest(event);
-		if (!annotation || annotation.tool === "roles") return;
-		onHover(null);
-		onPin({ annotation, trigger: event.target, anchorRect: rangeForAnnotation(annotation)?.getBoundingClientRect(),
-			anchorRectFor: () => currentAnchorRect(annotation.id) });
-	};
+	// Popovers open only from margin markers. Pressing in the prose is for editing, so it closes
+	// any open annotation popover and leaves the caret placement to the browser.
+	const textPointerDown = () => onPin(null);
 	markers.element.addEventListener("pointerover", markerOver);
 	markers.element.addEventListener("pointerout", markerOut);
-	root.addEventListener("click", highlightClick);
+	root.addEventListener("pointerdown", textPointerDown);
 	const unsubscribeStore = store.subscribe((annotations) => {
 		highlights.update(annotations);
 		roleGradients.update(annotations);
 		markers.update(annotations);
+		// Prose hover stays light: the passive role card, and links (which have no margin marker).
+		// Marker tools show their hover card from the margin icon only.
 		hitTest.update(annotations.filter((item) => item.tool === "links")
-			.concat(annotations.filter((item) => item.tool !== "debug" && item.tool !== "links")));
+			.concat(annotations.filter((item) => item.tool === "roles")));
 	});
 	const scheduler = createAssistScheduler({ documentId, pathname, title, timing: config.timing,
 		tools: getClientTools().filter(({ id }) => config.tools[id]).map(({ id, level }) => ({
@@ -421,7 +419,7 @@ export function createAssistController({ editor, wrapper, transport, documentId,
 			scheduler.destroy();
 			unsubscribeModel();
 			unsubscribeStore();
-			root.removeEventListener("click", highlightClick);
+			root.removeEventListener("pointerdown", textPointerDown);
 			markers.element.removeEventListener("pointerover", markerOver);
 			markers.element.removeEventListener("pointerout", markerOut);
 			hitTest.destroy();

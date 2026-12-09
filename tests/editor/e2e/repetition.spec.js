@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 import { createFixtureProject, startFixtureServer } from "../fixture-project.mjs";
+import { expectProseClickClosesPopover, expectProseClicksOpenNothing } from "./assist-prose-clicks.mjs";
 
 const repeatedSentences = [
 	"Remote work gives people control over their schedules.",
@@ -51,8 +52,8 @@ test.describe.serial("Writing Assist repetition finder", () => {
 	test.beforeAll(async () => {
 		test.setTimeout(240_000);
 		fixture = await createFixtureProject({ name: "writing-assist-repetition" });
-		slugs = [randomUUID().slice(0, 8), randomUUID().slice(0, 8)];
-		sources = [documentSource(), documentSource()];
+		slugs = [randomUUID().slice(0, 8), randomUUID().slice(0, 8), randomUUID().slice(0, 8)];
+		sources = [documentSource(), documentSource(), documentSource()];
 		for (let index = 0; index < slugs.length; index++) {
 			await fixture.write(`src/content/notes/${slugs[index]}.mdx`, sources[index]);
 		}
@@ -157,6 +158,37 @@ test.describe.serial("Writing Assist repetition finder", () => {
 		await expect(markers).toHaveCount(0);
 		assert.equal((dismissalsByDocument.get(documentId) ?? []).length, 3,
 			"all three member dismissals should still be stored after reload");
+	});
+
+	test("opens only from its margin marker, never from clicks in the prose", async ({ page }) => {
+		test.setTimeout(240_000);
+		const documentId = `notes:${slugs[2]}`;
+		await mockAssist(page, documentId, { judgeRequests: [], dismissalsByDocument: new Map() });
+		await page.setViewportSize({ width: 1600, height: 1400 });
+		await page.goto(`${server.origin}/_editor?documentId=${encodeURIComponent(documentId)}`);
+		const editor = page.getByRole("textbox", { name: "Article body" });
+		await expect(editor).toBeVisible();
+		const markers = page.locator(".writing-assist-marker--repetition");
+		await expect(markers).toHaveCount(3);
+		for (const sentence of repeatedSentences) await expectProseClicksOpenNothing(page, editor, sentence);
+
+		const dialog = page.getByRole("dialog", { name: "Same point, 3 times" });
+		const marker = markers.nth(await markerIndexForSentence(editor, repeatedSentences[1]));
+		await marker.hover();
+		await expect(page.locator(".wa-hover-card")).toBeVisible();
+		await expect(dialog).toHaveCount(0);
+		await marker.click();
+		await expectProseClickClosesPopover(page, editor, dialog, repeatedSentences[0]);
+
+		await marker.focus();
+		await page.keyboard.press("Enter");
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("button", { name: "Close" }).click();
+		await expect(marker).toBeFocused();
+		await page.keyboard.press("Space");
+		await expect(dialog).toBeVisible();
+		assert.equal(await readFile(fixture.resolve(`src/content/notes/${slugs[2]}.mdx`), "utf8"), sources[2],
+			"clicking around the prose must not edit the MDX");
 	});
 
 	test("chat provides full group context and Apply rewrites the opened sentence", async ({ page }) => {

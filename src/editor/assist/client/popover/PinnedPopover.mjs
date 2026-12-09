@@ -80,8 +80,12 @@ export function PinnedPopover({ open = false, title, icon, children, triggerRef,
 	useEffect(() => {
 		if (!open) return undefined;
 		const trigger = triggerRef?.current ?? triggerRef;
-		panel.current?.querySelector("button")?.focus({ preventScroll: true });
+		const element = panel.current;
+		element?.querySelector("button")?.focus({ preventScroll: true });
 		return () => {
+			// Focus already moved on (e.g. a click placed the caret in the prose): leave it there.
+			const active = element?.ownerDocument.activeElement;
+			if (active && active !== element.ownerDocument.body && !element.contains(active)) return;
 			const fallback = fallbackFocus?.current ?? fallbackFocus;
 			const target = !applied.current && trigger?.isConnected ? trigger : fallback;
 			if (target?.isConnected) target.focus?.({ preventScroll: true });

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 import { createFixtureProject, startFixtureServer } from "../fixture-project.mjs";
+import { expectProseClickClosesPopover, expectProseClicksOpenNothing } from "./assist-prose-clicks.mjs";
 import { checksTool } from "../../../src/editor/assist/server/tools/checks.mjs";
 import { assistConfig } from "../../../src/editor/assist/config.mjs";
 
@@ -184,6 +185,26 @@ ${sentences.mixed}
 		await expect(hover).toBeVisible();
 		await page.mouse.move(1, 1);
 		await expect(hover).toHaveCount(0);
+	});
+
+	test("check popovers open only from margin markers, never from clicks in the prose", async ({ page }) => {
+		await mockChecks(page, { dismissals });
+		await page.goto(`${server.origin}/_editor?documentId=notes:${slug}`);
+		const editor = page.getByRole("textbox", { name: "Article body" });
+		const marker = page.locator(".writing-assist-marker--hedging");
+		await expect(marker).toBeVisible();
+		for (const sentence of [sentences.citation, sentences.cliche, sentences.objection, sentences.mixed]) {
+			await expectProseClicksOpenNothing(page, editor, sentence);
+		}
+		const dialog = page.getByRole("dialog", { name: "Hedging: overclaiming" });
+		await marker.click();
+		await expectProseClickClosesPopover(page, editor, dialog, sentences.objection);
+		await marker.focus();
+		await page.keyboard.press("Enter");
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("button", { name: "Close" }).click();
+		assert.equal(await readFile(fixture.resolve(`src/content/notes/${slug}.mdx`), "utf8"), source,
+			"clicking around the prose must not edit the MDX");
 	});
 
 	test("reuses a generated cliché span after toggling and applies only its selected replacement", async ({ page }) => {

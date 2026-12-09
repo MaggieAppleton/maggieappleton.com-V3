@@ -84,7 +84,7 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 					else if (mapFailed) setMapError(meta.errors.find((error) => !error.tool || error.tool === "argument-map")?.message ?? "Argument map is unavailable.");
 				},
 				onHover: (next) => setHover((previous) => next ?? (previous ? { ...previous, active: false } : null)),
-				onPin: (next) => { setHover(null); setPinned(next); },
+				onPin: (next) => { setHover(null); setPinned((current) => next ?? (current?.annotation ? null : current)); },
 			});
 			setAssistController(controller);
 		}, () => {});
