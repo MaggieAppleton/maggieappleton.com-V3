@@ -114,7 +114,9 @@ The sky is blue. The path feels quiet.\n`;
 		await expect(page.locator(".wa-chat-message").last()).toContainText("It describes the colour.");
 		await expect.poll(async () => {
 			const box = await page.getByRole("dialog", { name: "Colour mention" }).boundingBox();
-			return box.y + box.height <= (await page.locator(".editor-dock").boundingBox()).y;
+			const dock = await page.locator(".editor-dock").boundingBox();
+			// The dock is a right-edge rail, so a grown popover must stay clear of it on either axis.
+			return box.y + box.height <= dock.y || box.x + box.width <= dock.x;
 		}).toBe(true);
 		await expect.poll(async () => {
 			const [expanded, currentMarker] = await Promise.all([

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { CheckCircleIcon, ClockCounterClockwiseIcon, GitCommitIcon, SpinnerGapIcon, SparkleIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { AssistPanel } from "../assist/client/AssistPanel.mjs";
 import { HistoryPanel } from "./HistoryPanel.mjs";
+import { useDockAnchor } from "./dock-anchor.mjs";
 import { MarkerButton, MarkerDrawer } from "./marker-drawer.mjs";
 
 function copyWriting(source) {
@@ -157,6 +158,9 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	const assistPanelRef = useRef(null);
 	const saveButtonRef = useRef(null);
 	const panelRef = useRef(null);
+	const dockRef = useRef(null);
+	const railRef = useRef(null);
+	const anchor = useDockAnchor(dockRef, railRef);
 	const previousIssues = useRef(new Set());
 	const copiesAnnounced = useRef(false);
 	const restoreFocusAfterRetry = useRef(false);
@@ -337,14 +341,15 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 		};
 	}, [open, hasActions]);
 
-	return React.createElement("div", { className: "editor-dock" },
+	return React.createElement("div", { className: "editor-dock", ref: dockRef, "data-anchor": anchor },
 		assistOpen && React.createElement(AssistPanel, {
 			...assistPanelProps,
 			open: true,
 			panelRef: assistPanelRef,
 			onClose: closeAssist,
 		}),
-		historyOpen && historyProps && React.createElement(HistoryPanel, { ...historyProps, panelRef: historyPanelRef }),
+		historyProps && React.createElement(HistoryPanel, { ...historyProps, open: historyOpen, panelRef: historyPanelRef,
+			onClose: () => setHistoryOpen(false) }),
 		checkpointOpen && checkpointProps && React.createElement(CheckpointPanel, { panelRef: checkpointPanelRef,
 			inputRef: checkpointInputRef, message: checkpointMessage, setMessage: setCheckpointMessage,
 			busy: checkpointBusy, status: checkpointStatus, onSubmit: submitCheckpoint, onCancel: () => {
@@ -407,7 +412,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 					retry: onRetry, canRetry: false, copyLabel: "Copy browser version" }),
 				React.createElement(TechnicalDetails, { error: state.storageError })),
 		),
-		React.createElement("div", { className: "editor-dock-pill", role: "toolbar", "aria-label": "Writing editor", "aria-orientation": "vertical" },
+		React.createElement("div", { className: "editor-dock-pill", ref: railRef, role: "toolbar", "aria-label": "Writing editor", "aria-orientation": "vertical" },
 			React.createElement("button", { type: "button", className: "editor-dock-tool-button editor-dock-save-button", ref: saveButtonRef,
 				onClick: onRetry, "aria-label": "Save",
 				disabled: Boolean(state.conflict || state.conversionError || state.resolving) },

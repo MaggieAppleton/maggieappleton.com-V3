@@ -76,6 +76,18 @@
 	transform: translateY(-50%);
 	font: 600 var(--font-size-xs) var(--font-sans);
 }
+/* The rail rests at one of three anchors on the right edge; drag its grip to move it. */
+.editor-dock[data-anchor="top"] { top: var(--dock-edge); transform: none; }
+.editor-dock[data-anchor="bottom"] { top: auto; bottom: var(--dock-edge); transform: none; }
+.editor-dock {
+	transition: right 500ms cubic-bezier(0.32, 0.72, 0, 1), translate 420ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.editor-dock[data-dragging] { transition: none; }
+.editor-dock-pill { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.editor-dock[data-dragging] .editor-dock-pill { cursor: grabbing; }
+.editor-dock[data-dragging] .editor-dock-tooltip { display: none !important; }
+.editor-dock[data-anchor="top"] .editor-dock-panel { top: 0; transform: none; }
+.editor-dock[data-anchor="bottom"] .editor-dock-panel { top: auto; bottom: 0; transform: none; }
 .editor-dock--fallback {
 	top: auto;
 	right: 24px;
@@ -217,30 +229,43 @@
 }
 .editor-checkpoint-form button:hover { background: rgb(255 255 255 / 20%); }
 .editor-checkpoint-form button:disabled { cursor: not-allowed; opacity: 0.42; }
-.editor-dock .editor-history-panel { width: min(38rem, calc(100vw - var(--dock-edge) - var(--dock-width) - 8px - 24px)); }
-.editor-dock .editor-history-panel h2 { margin: 0 0 4px; color: inherit; font: 700 var(--font-size-xs) / 1.2 var(--font-sans); }
-.editor-dock .editor-history-panel p { width: auto; margin: 0 0 8px; font: inherit; }
-.editor-history-hint { color: rgb(255 255 255 / 68%); }
-.editor-history-error { color: #ffb4a8; }
-.editor-history-list { display: grid; gap: 2px; font: 400 var(--font-size-xs) / 1.45 var(--font-sans); }
-.editor-history-item {
-	display: flex; justify-content: space-between; gap: 12px; width: 100%;
-	border: 0; border-radius: 8px; padding: 0.5rem 0.6rem; background: transparent;
-	color: inherit; font: 400 var(--font-size-xs) / 1.45 var(--font-sans); text-align: left; cursor: pointer;
-}
-.editor-history-item:hover, .editor-history-item[aria-expanded="true"] { background: rgb(255 255 255 / 12%); }
-.editor-history-meta { color: rgb(255 255 255 / 68%); text-align: right; }
-.editor-history-preview { padding: 6px 0.6rem 10px; }
+.editor-drawer p { width: auto; max-width: none; font: inherit; }
+.editor-history-drawer { --history-save: var(--color-medium-sea-blue); --history-restore: var(--color-purple); }
+.editor-drawer .editor-history-hint { margin: 0 8px 8px; color: var(--color-gray-600); }
+.editor-drawer .editor-history-error { margin: 0 8px 8px; color: var(--color-dark-salmon); }
+.editor-history-list { display: grid; gap: 2px; }
+.editor-history-item { --marker-color: var(--history-save); }
+.editor-history-item--restore { --marker-color: var(--history-restore); }
+.editor-history-text-block { display: grid; flex: 1; min-width: 0; padding-top: 3px; }
+.editor-history-row { display: flex; justify-content: space-between; gap: 8px; }
+.editor-history-when { font-weight: 700; }
+.editor-history-meta, .editor-history-reason { color: var(--color-gray-600); }
+.editor-history-delta--add { color: #2f8a52; }
+.editor-history-delta--remove { color: var(--color-dark-salmon); }
+.editor-history-preview { padding: 4px 0 12px 44px; }
+.editor-drawer .editor-history-preview .editor-history-hint { margin: 0 0 6px; }
+.editor-drawer .editor-history-same { margin: 0 0 8px; color: var(--color-gray-600); }
 .editor-history-diff {
-	max-height: 16rem; overflow: auto; margin-bottom: 8px; border-radius: 8px;
-	background: rgb(255 255 255 / 6%); font: 400 11.5px / 1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+	max-height: 16rem; overflow: auto; margin-bottom: 8px; border-radius: 8px; padding: 4px 0;
+	background: var(--color-cream); font: 400 11.5px / 1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+	user-select: text;
 }
 .editor-history-line { display: flex; gap: 6px; padding: 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .editor-history-mark { flex: none; width: 1ch; }
-.editor-history-line--add { background: rgb(80 200 120 / 20%); }
-.editor-history-line--remove { background: rgb(240 90 80 / 22%); }
-.editor-history-line--same { color: rgb(255 255 255 / 62%); }
-.editor-history-gap { padding: 2px 8px; color: rgb(255 255 255 / 45%); font-style: italic; }
+.editor-history-line--add { background: rgb(76 175 112 / 16%); }
+.editor-history-line--remove { background: rgb(225 98 79 / 15%); }
+.editor-history-line--same { color: var(--color-gray-600); }
+.editor-history-gap { padding: 2px 8px; color: var(--color-gray-400); font-style: italic; }
+.editor-history-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.editor-drawer .editor-history-actions button {
+	display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 5px 11px;
+	background: var(--color-cream); font-weight: 700;
+	transition: background var(--dur-micro) var(--ease-hover);
+}
+.editor-drawer .editor-history-actions button:hover { background: var(--color-tinted-cream); }
+.editor-drawer .editor-history-actions .editor-history-restore { background: #13151a; color: white; }
+.editor-drawer .editor-history-actions .editor-history-restore:hover { background: #343841; }
+.editor-drawer .editor-history-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .title-container [contenteditable] { cursor: text; outline: none; white-space: pre-wrap; }
 .title-container [contenteditable]:focus-visible { text-decoration: underline; text-decoration-color: var(--color-tinted-cream); text-underline-offset: 0.15em; }
@@ -457,7 +482,10 @@
 	--marker-citation: var(--color-medium-sea-blue);
 	--marker-emptyLink: var(--color-bright-crimson);
 	--marker-todo: var(--color-black);
-	--marker-width: 360px;
+}
+/* Right-hand drawer chrome shared by TODOs and History. */
+.editor-drawer {
+	--drawer-width: 360px;
 	position: fixed;
 	top: 8px;
 	right: 8px;
@@ -465,7 +493,7 @@
 	z-index: 1001;
 	display: flex;
 	flex-direction: column;
-	width: min(var(--marker-width), calc(100vw - 16px));
+	width: min(var(--drawer-width), calc(100vw - 16px));
 	box-sizing: border-box;
 	border: 1px solid var(--color-tinted-cream);
 	border-radius: 16px;
@@ -478,10 +506,15 @@
 	touch-action: pan-y;
 	will-change: transform;
 }
-.editor-marker-drawer.is-open { transform: translateX(0); }
-.editor-marker-header { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 12px; }
+.editor-drawer.is-open { transform: translateX(0); }
+.editor-drawer-header { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 12px; }
+.editor-drawer-header-controls { display: flex; flex: 1; min-width: 0; }
 .editor-marker-filters { display: flex; flex: 1; gap: 2px; min-width: 0; }
-.editor-marker-drawer button { font: inherit; color: inherit; cursor: pointer; border: 0; background: transparent; }
+.editor-drawer-title {
+	display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 4px 9px;
+	background: var(--color-cream); font-weight: 700;
+}
+.editor-drawer button { font: inherit; color: inherit; cursor: pointer; border: 0; background: transparent; }
 .editor-marker-filters button {
 	display: inline-flex;
 	align-items: center;
@@ -496,12 +529,12 @@
 .editor-marker-filters button[aria-pressed="true"] .editor-marker-filter-label { display: inline; }
 .editor-marker-filters button:hover { background: var(--color-cream); }
 .editor-marker-filters button[aria-pressed="true"] { background: var(--color-cream); color: var(--color-black); font-weight: 600; }
-.editor-marker-close { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; padding: 0;
+.editor-drawer-close { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; padding: 0;
 	color: var(--color-gray-600); transition: background var(--dur-micro) var(--ease-hover); }
-.editor-marker-close:hover { background: var(--color-cream); }
-.editor-marker-list { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 88px; scrollbar-width: thin;
+.editor-drawer-close:hover { background: var(--color-cream); }
+.editor-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 88px; scrollbar-width: thin;
 	mask-image: linear-gradient(to bottom, transparent 0, #000 10px); }
-.editor-marker-drawer .editor-marker-item {
+.editor-drawer .editor-drawer-item {
 	display: flex;
 	align-items: flex-start;
 	gap: 10px;
@@ -511,9 +544,10 @@
 	text-align: left;
 	transition: background var(--dur-micro) var(--ease-hover), transform var(--dur-micro) var(--ease-out);
 }
-.editor-marker-item:hover { background: var(--color-cream); }
-.editor-marker-item:active { transform: scale(0.99); }
-.editor-marker-icon {
+.editor-drawer-item:hover,
+.editor-drawer-item[aria-expanded="true"] { background: var(--color-cream); }
+.editor-drawer-item:active { transform: scale(0.99); }
+.editor-drawer-icon {
 	display: grid;
 	flex: none;
 	place-items: center;
@@ -538,13 +572,13 @@
 }
 .editor-marker-drawer .editor-marker-missing { color: var(--color-dark-salmon); white-space: nowrap; padding-top: 3px; }
 .editor-marker-drawer .editor-marker-empty { margin: 12px 8px; color: var(--color-gray-600); }
-.editor-marker-drawer :is(button):focus-visible { outline: 2px solid var(--color-sea-blue); outline-offset: 2px; }
-@media (min-width: 900px) {
-	.editor-dock { transition: right 500ms cubic-bezier(0.32, 0.72, 0, 1); }
-	html[data-marker-drawer-open] .editor-dock { right: calc(360px + 8px + var(--dock-edge)); z-index: 1003; }
+.editor-drawer :is(button, [tabindex]):focus-visible { outline: 2px solid var(--color-sea-blue); outline-offset: 2px; }
+/* An open drawer carries the rail on its left edge; on a phone-width drawer the rail stays on screen. */
+html[data-editor-drawer-open] .editor-dock {
+	right: min(calc(min(360px, 100vw - 16px) + 8px + 8px), calc(100vw - var(--dock-width) - 8px));
+	z-index: 1003;
 }
-html[data-marker-drawer-open] .editor-dock { z-index: 1003; }
 ::highlight(editor-marker-jump) { background-color: #ffe27a; color: #1d1d1b; }
 @media (prefers-reduced-motion: reduce) {
-	.editor-marker-drawer, .editor-dock { transition-duration: 1ms; }
+	.editor-drawer, .editor-dock { transition-duration: 1ms; }
 }

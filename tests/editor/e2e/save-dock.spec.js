@@ -252,6 +252,76 @@ Writing to save.\n`);
 		await expect(page).toHaveURL(new RegExp(`/${slug}$`));
 	});
 
+	async function dragRail(page, toY) {
+		const grip = await page.locator(".editor-dock-divider").first().boundingBox();
+		const x = grip.x + grip.width / 2;
+		await page.mouse.move(x, grip.y + grip.height / 2);
+		await page.mouse.down();
+		for (let step = 1; step <= 8; step += 1) {
+			await page.mouse.move(x, grip.y + grip.height / 2 + ((toY - grip.y) * step) / 8);
+		}
+		await page.mouse.up();
+	}
+
+	test("drags the rail by its grip between three anchors on the right edge and remembers the choice", async ({ page }) => {
+		test.setTimeout(120_000);
+		await openEditor(page);
+		const dock = page.locator(".editor-dock");
+		await expect(dock).toHaveAttribute("data-anchor", "middle");
+		const viewport = page.viewportSize();
+
+		await dragRail(page, viewport.height - 40);
+		await expect(dock).toHaveAttribute("data-anchor", "bottom");
+		await expect.poll(async () => {
+			const box = await dock.boundingBox();
+			return Math.round(viewport.height - (box.y + box.height));
+		}).toBe(12);
+		let box = await dock.boundingBox();
+		expect(Math.round(viewport.width - (box.x + box.width))).toBe(12);
+		expect(box.x).toBeGreaterThan(viewport.width / 2 + 170);
+
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await expect(dock).toHaveAttribute("data-anchor", "bottom");
+
+		await dragRail(page, 10);
+		await expect(dock).toHaveAttribute("data-anchor", "top");
+		await expect.poll(async () => Math.round((await dock.boundingBox()).y)).toBe(12);
+
+		// Pressing a control never drags the rail.
+		const save = page.getByRole("button", { name: "Save", exact: true });
+		const saveBox = await save.boundingBox();
+		await page.mouse.move(saveBox.x + saveBox.width / 2, saveBox.y + saveBox.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(saveBox.x + saveBox.width / 2, viewport.height / 2, { steps: 6 });
+		await page.mouse.up();
+		await expect(dock).toHaveAttribute("data-anchor", "top");
+		await page.evaluate(() => localStorage.removeItem("local-editor-dock-anchor"));
+	});
+
+	test("opens History in the TODO drawer's chrome and carries the rail on the drawer's edge", async ({ page }) => {
+		test.setTimeout(120_000);
+		for (const width of [1280, 760]) {
+			await page.setViewportSize({ width, height: 800 });
+			await openEditor(page);
+			await page.getByRole("button", { name: "History", exact: true }).click();
+			const drawer = page.locator("aside#editor-history-panel.editor-drawer");
+			await expect(drawer).toHaveClass(/is-open/);
+			await expect(drawer.getByRole("listitem").first()).toBeVisible();
+			await expect.poll(async () => {
+				const [rail, panel] = await Promise.all([page.locator(".editor-dock").boundingBox(), drawer.boundingBox()]);
+				return Math.round(panel.x - (rail.x + rail.width));
+			}).toBe(8);
+			await drawer.getByRole("listitem").first().getByRole("button").click();
+			await expect(drawer.getByRole("button", { name: "Restore" })).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(drawer).toBeHidden();
+			await expect.poll(async () => {
+				const rail = await page.locator(".editor-dock").boundingBox();
+				return Math.round(width - (rail.x + rail.width));
+			}).toBe(12);
+		}
+	});
+
 	test("keeps real details and mount-failure panels within narrow viewport margins", async ({ page, browser }) => {
 		test.setTimeout(120_000);
 		await page.setViewportSize({ width: 320, height: 700 });

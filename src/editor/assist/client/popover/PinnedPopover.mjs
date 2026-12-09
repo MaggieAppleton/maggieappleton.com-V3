@@ -10,8 +10,10 @@ function position(anchor, height = 240, width = 340) {
 	const { rect: anchorRect, scrollX, scrollY } = anchor;
 	const viewportWidth = typeof window === "undefined" ? Infinity : window.innerWidth;
 	const viewportHeight = typeof window === "undefined" ? Infinity : window.innerHeight;
-	const left = Math.max(12, Math.min(anchorRect.left, viewportWidth - width - 24));
 	const dock = typeof document === "undefined" ? null : document.querySelector(".editor-dock")?.getBoundingClientRect();
+	// The dock is a rail on the right edge, so popovers stop short of it rather than covering it.
+	const rightEdge = dock ? Math.min(viewportWidth - 24, dock.left - 8) : viewportWidth - 24;
+	const left = Math.max(12, Math.min(anchorRect.left, rightEdge - width));
 	const overlapsDock = dock && left < dock.right && left + width > dock.left;
 	const bottomEdge = overlapsDock ? Math.min(viewportHeight, dock.top - 8) : viewportHeight;
 	const belowSpace = Math.max(0, bottomEdge - anchorRect.bottom - 8);

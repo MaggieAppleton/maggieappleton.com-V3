@@ -1,9 +1,9 @@
-/* Dividers run edge to edge across the rail, between its three groups. */
+/* Dividers run edge to edge across the rail, between its three groups, and double as its grip. */
 .editor-dock-divider {
-	flex: 0 0 1px;
+	flex: 0 0 9px;
 	align-self: stretch;
-	margin: 2px calc(var(--dock-pad) * -1);
-	background: #343841;
+	margin: -2px calc(var(--dock-pad) * -1);
+	background: linear-gradient(#343841, #343841) center / 100% 1px no-repeat;
 }
 
 .editor-dock .editor-dock-pill .editor-dock-tool-button {

@@ -151,6 +151,6 @@ test("dock renders the open Assist panel inside its existing panel anchor", () =
 		enabledTools: { debug: false },
 		onToggleTool() {},
 	} });
-	assert.match(html, /class="editor-dock"><div id="editor-assist-panel"/);
+	assert.match(html, /class="editor-dock"[^>]*><div id="editor-assist-panel"/);
 	assert.match(html, /aria-label="Assist tools"/);
 });
