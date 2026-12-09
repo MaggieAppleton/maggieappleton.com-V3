@@ -13,7 +13,7 @@ cover: "../../images/posts/unreasonable-times/04-speculative-design-in-unreasona
 import ScrollyTalkSection from "../../components/mdx/ScrollyTalkSection.astro";
 import slideImages from "../../data/talks/unreasonable-times.json";
 
-<IntroParagraph>I gave a talk at LGTM, GitHub's internal design conference, about what it means to do design when AI capabilities are shifting faster than our design cycles. Any idea anchored on today's limits has a short shelf life, so I argued that every designer – not only those of us on labs teams – needs to take on some of the habits of speculative design.</IntroParagraph>
+<IntroParagraph>I gave a talk at LGTM, GitHub's internal design conference, about what it means to do design when AI capabilities are shifting faster than our design cycles. Any idea anchored on today's limits has a short shelf life, so I argued that every designer, not only those of us on labs teams, needs to take on some of the habits of speculative design.</IntroParagraph>
 
 The first half is a practical toolkit for speculating well. The second half turns it on our own field, with three theories we're betting on at [GitHub Next](https://githubnext.com): complex problems need thicker interfaces than chat, we'll graduate out of managing individual chat threads, and software will become malleable enough for everyone to have their own version.
 
@@ -748,43 +748,19 @@ The goal is that by the time an agent builds it, we've all read and deeply engag
 
 </div>
 
-<div data-slide="85" data-source-slide="chopin-noodles-bridge" data-fragment="-1">
-
-As we were building Chopin, we were posting prototypes in Slack, and the Noodles team saw them and reached out.
-
-They'd just started exploring a collaborative document editor on github.com.
-
-We got on some calls, compared notes, and talked through what we'd discovered while designing Chopin, which I think helped the team define their vision for Noodles.
-
-It's a good example of making your prototypes visible, so people solving similar problems in the company can find them and benefit from what you've already figured out.
-
-</div>
-
-<div data-slide="86" data-source-slide="noodles-demo" data-fragment="-1">
-
-If you look at Noodles, it's pretty similar to Chopin.
-
-It's a space where humans and agents plan together, so you know you're solving the right problems before you send agents off to do the work.
-
-It makes sense for GitHub to be where that early context lives, integrated with the repo, issues, PRs and Copilot.
-
-One of the big things they took from Chopin was decisions as a first-class primitive, with a decision log, which I'm thrilled about.
-
-</div>
-
-<div data-slide="87" data-source-slide="slide-3-12" data-fragment="-1">
+<div data-slide="85" data-source-slide="slide-3-12" data-fragment="-1">
 
 Theory number two is that we need to graduate out of managing individual chat threads.
 
 </div>
 
-<div data-slide="88" data-source-slide="s-evd01z" data-fragment="-1">
+<div data-slide="86" data-source-slide="s-evd01z" data-fragment="-1">
 
 Right now, every agentic coding tool uses the same format: A list of threads on the left, and chat on the right
 
 </div>
 
-<div data-slide="89" data-source-slide="next-orchestrator" data-fragment="-1">
+<div data-slide="87" data-source-slide="next-orchestrator" data-fragment="-1">
 
 I think we need to shift out of this thread-centric world.
 
@@ -793,14 +769,14 @@ The idea is you only talk to one main agent, your chief of staff, as some people
 
 </div>
 
-<div data-slide="90" data-source-slide="next-orchestrator" data-fragment="0">
+<div data-slide="88" data-source-slide="next-orchestrator" data-fragment="0">
 
 The chief talks to project leads.
 The leads manage individual tasks in their own threads and then commit them to the repo.
 
 </div>
 
-<div data-slide="91" data-source-slide="next-orchestrator" data-fragment="1">
+<div data-slide="89" data-source-slide="next-orchestrator" data-fragment="1">
 
 And then the software factory has specialty agents that run on triggers or schedules.
 Code review, security, UX checks, or whatever else you like.
@@ -812,7 +788,7 @@ Most of this work can happen without notifying us at all.
 
 </div>
 
-<div data-slide="92" data-source-slide="hive-demo-2" data-fragment="-1">
+<div data-slide="90" data-source-slide="hive-demo-2" data-fragment="-1">
 
 Based on this theory, been building a new prototype at Next called [Hive](https://hive.githubnext.com).
 
@@ -825,7 +801,7 @@ If a thread needs your attention, it puts a card on your deck.
 
 </div>
 
-<div data-slide="93" data-source-slide="s-5zegxm" data-fragment="-1">
+<div data-slide="91" data-source-slide="s-5zegxm" data-fragment="-1">
 
 It can surface two kinds of cards: decision cards and proofs.
 
@@ -841,7 +817,7 @@ I've been working in this system for about two weeks. I find it much less stress
 
 </div>
 
-<div data-slide="94" data-source-slide="theory-3-malleable" data-fragment="-1">
+<div data-slide="92" data-source-slide="theory-3-malleable" data-fragment="-1">
 
 My final big theory is we're all going to expect our software to be malleable.
 
@@ -849,7 +825,7 @@ Especially for developers and designers, I don't think pre-baked software that y
 
 </div>
 
-<div data-slide="95" data-source-slide="malleable" data-fragment="-1">
+<div data-slide="93" data-source-slide="malleable" data-fragment="-1">
 
 The idea of [malleable software](https://malleable.systems/) has been around for a long time. We just couldn't realise it before.
 
@@ -861,7 +837,7 @@ So far we've muddled through with good-enough interfaces that meet everyone's ba
 
 </div>
 
-<div data-slide="96" data-source-slide="malleable-how" data-fragment="-1">
+<div data-slide="94" data-source-slide="malleable-how" data-fragment="-1">
 
 But with agents, malleability is finally possible.
 
@@ -869,7 +845,7 @@ You can provide a core set of functionality...
 
 </div>
 
-<div data-slide="97" data-source-slide="malleable-how" data-fragment="0">
+<div data-slide="95" data-source-slide="malleable-how" data-fragment="0">
 
 And then layer extensions on top, just like VSCode and Obsidian have done for years.
 
@@ -877,7 +853,7 @@ But you can also ship an agent that helps manage those extensions based on what 
 
 </div>
 
-<div data-slide="98" data-source-slide="malleable-how" data-fragment="1">
+<div data-slide="96" data-source-slide="malleable-how" data-fragment="1">
 
 So every person gets their own version of a shared app, one that learns from how they work and evolves over time.
 
@@ -889,7 +865,7 @@ Everyone and their mother is building their own custom agent control plane becau
 
 </div>
 
-<div data-slide="99" data-source-slide="slide-3-14" data-fragment="-1">
+<div data-slide="97" data-source-slide="slide-3-14" data-fragment="-1">
 
 This malleability-first approach is actually one of the core theories of Hive.
 
@@ -903,7 +879,7 @@ So instead of trying to become the best possible ADE with the most features, it'
 
 </div>
 
-<div data-slide="100" data-source-slide="section-4" data-fragment="-1">
+<div data-slide="98" data-source-slide="section-4" data-fragment="-1">
 
 Okay, I need to start wrapping this up.
 
@@ -913,7 +889,7 @@ There is no monopoly on predictions and prototyping.
 
 </div>
 
-<div data-slide="101" data-source-slide="slide-4-4" data-fragment="-1">
+<div data-slide="99" data-source-slide="slide-4-4" data-fragment="-1">
 
 And if I get to leave you with one question to ask yourself, it would be:
 
@@ -929,7 +905,7 @@ Software development is all hard decisions and team alignment problems and untan
 
 </div>
 
-<div data-slide="102" data-source-slide="slide-4-7" data-fragment="-1">
+<div data-slide="100" data-source-slide="slide-4-7" data-fragment="-1">
 
 Thank you very much for listening! Come talk to me after if you have questions or want to see more of what Next is working on.
 
