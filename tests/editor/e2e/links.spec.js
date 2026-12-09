@@ -110,8 +110,16 @@ ${sentenceText}\n`;
 		await expect.poll(() => linkHighlightText(page)).toBe(phrase);
 
 		const point = await pointForPhrase(editor, phrase);
+		// Clicking the suggested phrase only places the caret; the hover card is the way in.
 		await page.mouse.click(point.x, point.y);
 		const popover = page.getByRole("dialog", { name: "Link to" });
+		await expect(editor).toBeFocused();
+		await expect(popover).toHaveCount(0);
+		await page.mouse.move(1, 1);
+		await page.mouse.move(point.x, point.y);
+		const hoverTarget = page.locator(".wa-hover-card .wa-link-target").first();
+		await expect(hoverTarget).toBeVisible();
+		await hoverTarget.click();
 		await expect(popover).toBeVisible();
 		await popover.getByRole("button", { name: "Dismiss" }).click();
 		await expect(popover).toHaveCount(0);
@@ -149,7 +157,7 @@ ${sentenceText}\n`;
 		assertTargetBounds(await linkTargetBounds(hover));
 		await expect(linkDescriptionIsTruncated(hover)).resolves.toBe(true);
 
-		await page.mouse.click(point.x, point.y);
+		await hover.locator(".wa-link-target").first().click();
 		const popover = page.getByRole("dialog", { name: "Link to" });
 		await expect(popover).toBeVisible();
 		await expect(popover.locator(".wa-link-target")).toContainText(longTarget.description);
