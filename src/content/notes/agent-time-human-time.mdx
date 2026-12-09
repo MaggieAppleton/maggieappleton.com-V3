@@ -38,21 +38,25 @@ But there is a deeper problem independent of the unrelenting pace of novel devel
 
 ## How Our Tools Set the Wrong Pace
 
-When you tell an agent to go do your bidding, it dashes off to complete the work, leaving you waiting. Even our best frontier agents are far from instant, taking many minutes, hours, or even days to complete their tasks. Rather than sit twiddling your thumbs, you sensibility switch over to one of your other seven running agents, to answer questions, unstick stalled runs, or review what they’ve been up to.
+When you tell an agent to do your bidding, it dashes off to complete the work, leaving you waiting. Even our best frontier agents are far from instant, taking many minutes, hours, or even days to complete their tasks. Rather than sit twiddling your thumbs, you sensibility switch over to one of your other seven running agents, to answer questions, unstick stalled runs, or review what they’ve been up to.
 
 &#x20;
 
-But in doing so, you need to load up all your mental context on what this new agent is working on. What was the original task? Has it done it? Was this the thread working on the loading bugs or the loading refactor? Have we committed anything yet? Each thread has a new problem for you to comprehend and a set of questions it wants answers to that you can barely comprehend, given you just showed up here three seconds ago.
+But in doing so, you need to load up all your mental context on what this new agent is working on. What was the original task? Has it done it? Was this the thread working on the loading bugs or the loading refactor? Have we committed anything yet? Each thread has a new problem to recall and a set of questions it wants answers to that you can barely comprehend, given you just showed up here three seconds ago.
 
 &#x20;
 
-So you are constantly context-switching between different problems. It would be much better if we could just stay focused on one problem at a time.
+It would clearly be better if we could just stay focused on one problem at a time.  If we could stay in a tight loop iterating on the work, answering questions and reviewing agent work on one topic as a batch, we would not all feel like our attention is being batted around a squash court.
 
-&#x20;&#x20;
+I hate to [blame the chat interface](/language-model-sketchbook) again, but I will have to keep banging on about its limitations until others come to see reason. Interacting with our agents exclusively through the metaphor of a live, synchronous conversation, when meaty agent tasks are not synchronous, is primarily what is causing us all this mind-fracturing stress. 
 
-The tyranny of the [chat interface](lm-sketchbook) frames the interaction as a live back-and-forth conversation. Current agent interfaces behave as if every prompt needs an immediate response and every moment is interchangeable.&#x20;
+The chat interface frames every exchange as an immediate back-and-forth. The moment an agent replies, it implicitly expects an answer from you. Of course we humans can stop replying at any point, or leave twelve hours between responses, but the interface *wants* to be interactive and real time. It is prompting you: *please respond now, it is your turn*.
 
-Of course we humans can stop replying at any point, or leave 12 hours between responses, but the interface _wants_ to be interactive and real time. It is prompting you: _please respond now, it is your turn_.
+The chat also has no sense of human time passing. Every moment is interchangeable to it. Replies that come three seconds and three hours apart look the same. It doesn’t know if that attention has been elsewhere, and we’re now struggling to regain our context.
+
+&#x20;
+
+&#x20;
 
 And our agentic  providers choose to structure and dole out token budgets in ways that encourage us to ignore natural working constrains. squeezing as much work as possible into five-hour windows, staying up to use the last of a weekly allowance, and getting the agents running again as soon as the budget resets. We end up organising our working lives around arbitrary time containers designed to manage inference demand, with little regard for whether we're able to do good work in that time.
 
