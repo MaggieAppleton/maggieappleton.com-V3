@@ -31,7 +31,6 @@ export const assistConfig = {
 			generator: { provider: "openai", model: openAIModel },
 			chatGenerator: { provider: "openai", model: openAIModel },
 		},
-		"argument-map": { enabled: false, thresholds: { parent: 0.4, advances: 0.35 } },
 		debug: {
 			enabled: false,
 			thresholds: { minShown: 0.5 },

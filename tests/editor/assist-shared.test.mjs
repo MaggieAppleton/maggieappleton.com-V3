@@ -25,8 +25,8 @@ test("annotation identity includes its span while keeping the payload separate",
 	assert.equal(annotation.confidence, 0.8);
 });
 
-test("document annotations have a stable identity across map refreshes", () => {
-	const annotation = createAnnotation({ tool: "argument-map", kind: "map",
+test("document annotations have a stable identity across refreshes", () => {
+	const annotation = createAnnotation({ tool: "outline", kind: "summary",
 		target: { type: "document" }, unitHash: "revision-one", confidence: 1 });
-	assert.equal(annotation.id, "argument-map:document:map");
+	assert.equal(annotation.id, "outline:document:summary");
 });

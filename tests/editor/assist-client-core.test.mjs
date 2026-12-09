@@ -383,12 +383,12 @@ test("link edits clear suggestions and reject an in-flight result with unchanged
 	scheduler.destroy();
 });
 
-test("scheduler rejects a pre-reorder map and requests the new reading order", async () => {
+test("scheduler rejects a pre-reorder document result and requests the new reading order", async () => {
 	const clock = fakeClock();
 	const pending = [];
 	const accepted = [];
 	const scheduler = createAssistScheduler({ documentId: "essay/test",
-		tools: [{ id: "argument-map", level: "document", enabled: true }],
+		tools: [{ id: "outline", level: "document", enabled: true }],
 		judge(request, { signal }) { return new Promise((resolve) => pending.push({ request, signal, resolve })); },
 		onAnnotations: (annotations) => accepted.push(annotations), clock,
 		timing: { documentIdleMs: 8000 } });

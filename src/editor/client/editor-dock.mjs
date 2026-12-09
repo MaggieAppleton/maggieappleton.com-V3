@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { CheckCircleIcon, ClockCounterClockwiseIcon, GitCommitIcon, SpinnerGapIcon, SparkleIcon, TreeStructureIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, ClockCounterClockwiseIcon, GitCommitIcon, SpinnerGapIcon, SparkleIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { AssistPanel } from "../assist/client/AssistPanel.mjs";
 import { HistoryPanel } from "./HistoryPanel.mjs";
 import { MarkerButton, MarkerDrawer } from "./marker-drawer.mjs";
@@ -123,7 +123,6 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	onRestoreRecovery, onClearDiscarded, onAcceptDisk, onKeepMine = () => {}, onRetry, sourceForBackup,
 	onBackupPrepared = () => {},
 	assistOpen = false, onAssistToggle = () => {}, assistPanelProps = {},
-	mapOpen = false, onMapToggle = () => {}, hasDrawerViews = false, mapAvailable = true, mapReason = "",
 	historyProps = null, checkpointProps = null, markers = [] }) {
 	const [open, setOpen] = useState(false);
 	const [historyOpen, setHistoryOpen] = useState(false);
@@ -290,7 +289,6 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 		if (hadFocus) requestAnimationFrame(() => buttonRef.current?.focus());
 	}
 
-	useEffect(() => { if (mapOpen) setMarkersOpen(false); }, [mapOpen]);
 	useEffect(() => {
 		if (!markersOpen) return;
 		function onKeyDown(event) {
@@ -430,7 +428,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				buttonRef: markersButtonRef,
 				onToggle: () => {
 					const next = !markersOpen;
-					if (next) { setOpen(false); setHistoryOpen(false); onAssistToggle(false); onMapToggle(false); }
+					if (next) { setOpen(false); setHistoryOpen(false); onAssistToggle(false); }
 					setMarkersOpen(next);
 				} }),
 			React.createElement("button", { type: "button", className: `editor-dock-tool-button${assistOpen ? " is-open" : ""}`,
@@ -438,13 +436,6 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				"aria-controls": "editor-assist-panel", "aria-expanded": assistOpen,
 				"aria-label": "Assist", title: "Assist", onClick: toggleAssist },
 				React.createElement(SparkleIcon, { size: 18, "aria-hidden": "true" }), "Assist"),
-			React.createElement("button", { type: "button", className: `editor-dock-tool-button${mapOpen ? " is-open" : ""}`,
-				"aria-controls": "editor-assist-drawer", "aria-expanded": mapOpen,
-				"aria-label": "Map", "aria-describedby": !mapAvailable ? "editor-map-unavailable" : undefined,
-				title: !mapAvailable ? mapReason : "Map", disabled: !hasDrawerViews || !mapAvailable,
-				onClick: () => onMapToggle(!mapOpen) },
-				React.createElement(TreeStructureIcon, { size: 18, "aria-hidden": "true" }), "Map"),
-			!mapAvailable && React.createElement("span", { id: "editor-map-unavailable", className: "editor-dock-sr-only" }, mapReason),
 		),
 	);
 }

@@ -5,10 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { EditorDock } from "../../src/editor/client/editor-dock.mjs";
 import { AssistPanel } from "../../src/editor/assist/client/AssistPanel.mjs";
-import { Drawer, getDrawerViews, registerDrawerView } from "../../src/editor/assist/client/Drawer.mjs";
 import { getClientTool, getClientTools, registerClientTool } from "../../src/editor/assist/client/tools/index.mjs";
 
-function renderDock({ hasDrawerViews = false, mapAvailable = true, mapReason, assistPanelProps } = {}) {
+function renderDock({ assistPanelProps } = {}) {
 	return renderToStaticMarkup(React.createElement(EditorDock, {
 		previewUrl: "/preview",
 		state: { status: "Saved" },
@@ -21,11 +20,6 @@ function renderDock({ hasDrawerViews = false, mapAvailable = true, mapReason, as
 		sourceForBackup: () => "",
 		assistOpen: true,
 		onAssistToggle() {},
-		mapOpen: false,
-		onMapToggle() {},
-		hasDrawerViews,
-		mapAvailable,
-		mapReason,
 		assistPanelProps,
 	}));
 }
@@ -143,56 +137,11 @@ test("Assist panel hides the Sentence roles legend when its switch is off", () =
 	assert.doesNotMatch(html, /editor-assist-role-legend/);
 });
 
-test("Drawer renders registered views and passes through the shared jump callback", () => {
-	let viewJumpTo;
-	const unregister = registerDrawerView({
-		id: "structure-test",
-		label: "Structure",
-		render: ({ jumpTo }) => {
-			viewJumpTo = jumpTo;
-			return React.createElement("p", null, "Structure view");
-		},
-	});
-	const jumpedTo = [];
-
-	try {
-		const html = renderToStaticMarkup(React.createElement(Drawer, {
-			open: true,
-			onClose() {},
-			views: [getDrawerViews().find((view) => view.id === "structure-test")],
-			jumpTo: (sentenceId) => jumpedTo.push(sentenceId),
-		}));
-		assert.match(html, /role="dialog"/);
-		assert.match(html, /aria-label="Argument map"/);
-		assert.match(html, /Structure/);
-		assert.match(html, /Structure view/);
-		assert.ok(getDrawerViews().some(({ id }) => id === "structure-test"));
-
-		viewJumpTo("sentence-7");
-		assert.deepEqual(jumpedTo, ["sentence-7"]);
-	} finally {
-		unregister();
-	}
-	assert.ok(getDrawerViews().every(({ id }) => id !== "structure-test"));
-});
-
-test("dock adds Assist and disabled Map controls after a divider until a drawer view registers", () => {
+test("dock adds the Assist control after a divider and has no Map control", () => {
 	const html = renderDock();
 	assert.match(html, /class="editor-dock-divider"/);
 	assert.match(html, /class="editor-dock-tool-button is-open"[^>]*aria-expanded="true"[^>]*aria-label="Assist"/);
-	assert.match(html, /aria-label="Map"[^>]*disabled=""/);
-});
-
-test("dock enables Map when the root reports a registered drawer view", () => {
-	const html = renderDock({ hasDrawerViews: true });
-	assert.match(html, /aria-expanded="false" aria-label="Map"/);
-	assert.doesNotMatch(html, /aria-label="Map"[^>]*disabled=""/);
-});
-
-test("dock disables Map with an accessible Jev availability reason", () => {
-	const html = renderDock({ hasDrawerViews: true, mapAvailable: false, mapReason: "Needs TYPESAFE_API_KEY" });
-	assert.match(html, /aria-label="Map"[^>]*aria-describedby="editor-map-unavailable"[^>]*title="Needs TYPESAFE_API_KEY"[^>]*disabled=""/);
-	assert.match(html, /id="editor-map-unavailable"[^>]*>Needs TYPESAFE_API_KEY/);
+	assert.doesNotMatch(html, /aria-label="Map"/);
 });
 
 test("dock renders the open Assist panel inside its existing panel anchor", () => {

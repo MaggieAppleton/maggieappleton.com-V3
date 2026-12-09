@@ -48,8 +48,8 @@ The sky is blue. The path feels quiet.\n`;
 		});
 		await page.route("**/_editor/api/assist/status", (route) => route.fulfill({ json: {
 			judge: { available: true }, providers: { anthropic: { available: true } },
-			tools: { debug: { available: true }, "argument-map": { available: true } },
-			config: { tools: { debug: { enabled: true }, "argument-map": { enabled: false } },
+			tools: { debug: { available: true } },
+			config: { tools: { debug: { enabled: true } },
 				timing: { sentenceIdleMs: 20, documentIdleMs: 50 } },
 		} }));
 		await page.route("**/_editor/api/assist/judge", async (route) => {

@@ -56,7 +56,7 @@ export function createJudge({ jev, tools = toolRegistry, config = assistConfig, 
 		if (typeof tool.run === "function") {
 			return tool.run(context, (builtRequest) => answersFor(tool, request.documentId, builtRequest));
 		}
-		if (tool.id === "repetition" || tool.id === "argument-map") {
+		if (tool.id === "repetition") {
 			context.roleAnnotations = await rolesFor(context, request.documentId);
 		}
 		const built = await tool.buildRequests(context);

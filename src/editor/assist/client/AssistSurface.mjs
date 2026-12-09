@@ -1,7 +1,6 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { BugIcon } from "@phosphor-icons/react";
-import { Drawer } from "./Drawer.mjs";
 import { HoverCard } from "./popover/HoverCard.mjs";
 import { RoleHover } from "./popover/RoleHover.mjs";
 import { PinnedPopover } from "./popover/PinnedPopover.mjs";
@@ -61,16 +60,12 @@ function checkContext(controller, annotation) {
 export function AssistSurface({
 	lexicalEditor, assistController, assistStatus, assistTransport, title, chatSessions,
 	hover, setHover, pinned, setPinned, roleAnnouncement,
-	mapOpen, setMapOpen, mapAnnotation, mapError,
 	checkGenerated, citationData, findCitationSources, insertCitation, retryCitationExtraction,
 	openWordFinder, closeWordFinder,
 }) {
 	return React.createElement(React.Fragment, null,
 		React.createElement("span", { id: "wa-role-status", className: "visually-hidden",
 			role: "status", "aria-atomic": "true" }, roleAnnouncement),
-		createPortal(React.createElement(Drawer, { open: mapOpen, onClose: () => setMapOpen(false),
-			jumpTo: (sentenceId) => assistController?.jumpTo(sentenceId),
-			map: mapAnnotation?.data?.map, loading: mapOpen && !mapAnnotation && !mapError, error: mapError }), document.body),
 		hover && createPortal(React.createElement(HoverCard, { key: hover.annotation.id,
 			active: hover.active && !pinned, anchorRect: hover.anchorRect,
 			...(hover.annotation.tool === "roles" ? { openDelay: 550, leaveDelay: 75, dismissOnScroll: true, passive: true } : {}),

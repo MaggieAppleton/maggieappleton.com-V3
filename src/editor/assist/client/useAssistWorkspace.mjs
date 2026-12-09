@@ -6,7 +6,6 @@ import { createAssistController } from "./assist-controller.mjs";
 import { createChatSessionStore } from "./popover/chat-session.mjs";
 import { roleHoverRows } from "./popover/RoleHover.mjs";
 import { enabledChecks } from "./tools/checks.mjs";
-import { getDrawerViews } from "./Drawer.mjs";
 import { AssistSurface } from "./AssistSurface.mjs";
 
 const TOOL_STORAGE_KEY = "writing-assist:tools";
@@ -32,9 +31,6 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 	const [enabledTools, setEnabledTools] = useState({});
 	const enabledToolsRef = useRef({});
 	const [assistOpen, setAssistOpen] = useState(false);
-	const [mapOpen, setMapOpen] = useState(false);
-	const [mapAnnotation, setMapAnnotation] = useState(null);
-	const [mapError, setMapError] = useState(null);
 	const [hover, setHover] = useState(null);
 	const [pinned, setPinned] = useState(null);
 	const chatSessions = useMemo(() => createChatSessionStore(), []);
@@ -77,12 +73,6 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 						? enabledChecks(enabled, assistStatus.tools.checks?.available)
 						: Boolean(enabled && assistStatus.tools[id]?.available),
 				])), dismissals,
-				onToolResult({ annotations, meta, mapFailed }) {
-					if (!meta.tools.includes("argument-map")) return;
-					const map = annotations.some((annotation) => annotation.tool === "argument-map" && annotation.kind === "map");
-					if (map) setMapError(null);
-					else if (mapFailed) setMapError(meta.errors.find((error) => !error.tool || error.tool === "argument-map")?.message ?? "Argument map is unavailable.");
-				},
 				onHover: (next) => setHover((previous) => next ?? (previous ? { ...previous, active: false } : null)),
 				onPin: (next) => { setHover(null); setPinned((current) => next ?? (current?.annotation ? null : current)); },
 			});
@@ -211,17 +201,6 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 		setPinned(null);
 	};
 	useEffect(() => {
-		if (!assistController) return undefined;
-		const updateMap = (annotations) => setMapAnnotation(annotations.find((annotation) =>
-			annotation.tool === "argument-map" && annotation.kind === "map") ?? null);
-		updateMap(assistController.store.getAnnotations());
-		return assistController.store.subscribe(updateMap);
-	}, [assistController]);
-	useEffect(() => {
-		if (!assistController) return;
-		assistController.setToolEnabled("argument-map", Boolean(mapOpen && assistStatus?.tools?.["argument-map"]?.available));
-	}, [assistController, assistStatus, mapOpen]);
-	useEffect(() => {
 		const root = lexicalEditor?.getRootElement();
 		if (!root || !assistController || !enabledTools.roles || !assistStatus?.tools?.roles?.available) {
 			setRoleAnnouncement("");
@@ -264,24 +243,16 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 		try { localStorage.setItem(TOOL_STORAGE_KEY, JSON.stringify(next)); } catch { /* Storage can be unavailable. */ }
 		assistController?.setToolEnabled(id, enabled);
 	}
-	const onMapToggle = (open) => {
-		setMapOpen(open);
-		if (open) setMapError(null);
-	};
 	return {
 		plugin: assistPlugin,
 		dock: {
 			assistOpen, onAssistToggle: setAssistOpen,
 			assistPanelProps: { config: assistStatus?.config, status: assistStatus,
 				enabledTools, onToggleTool: toggleTool },
-			mapOpen, onMapToggle, hasDrawerViews: getDrawerViews().length > 0,
-			mapAvailable: Boolean(assistStatus?.tools?.["argument-map"]?.available),
-			mapReason: assistStatus?.tools?.["argument-map"]?.reason ?? "Writing Assist is unavailable.",
 		},
 		surface: React.createElement(AssistSurface, {
 			lexicalEditor, assistController, assistStatus, assistTransport, title, chatSessions,
 			hover, setHover, pinned, setPinned, roleAnnouncement,
-			mapOpen, setMapOpen, mapAnnotation, mapError,
 			checkGenerated, citationData, findCitationSources, insertCitation, retryCitationExtraction,
 			openWordFinder, closeWordFinder,
 		}),
