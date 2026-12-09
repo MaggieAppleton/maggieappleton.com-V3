@@ -737,6 +737,10 @@
       "Transclusions"
     ]
   },
+  "/unreasonable-times": {
+    "title": "Speculative Design in Unreasonable Times",
+    "description": "Why every designer needs a speculative practice while AI capabilities move this fast, and three theories GitHub Next is betting on: thick interfaces for complex problems, graduating out of chat threads, and malleable software"
+  },
   "/visual-aws": {
     "title": "Visually Workshopping the AWS Cloud",
     "description": "Some insights into how I collaborative with experts to create illustrated notes on technical topics"

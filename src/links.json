@@ -3656,6 +3656,16 @@
   },
   {
     "ids": [
+      "Speculative Design in Unreasonable Times"
+    ],
+    "slug": "unreasonable-times",
+    "growthStage": "budding",
+    "description": "Why every designer needs a speculative practice while AI capabilities move this fast, and three theories GitHub Next is betting on: thick interfaces for complex problems, graduating out of chat threads, and malleable software",
+    "outboundLinks": [],
+    "inboundLinks": []
+  },
+  {
+    "ids": [
       "One Developer, Two Dozen Agents, Zero Alignment"
     ],
     "slug": "zero-alignment",
