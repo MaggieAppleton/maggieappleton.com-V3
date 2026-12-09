@@ -1,5 +1,5 @@
 {
-  "lastFetched": "2026-12-09T19:44:54.256Z",
+  "lastFetched": "2026-12-09T20:03:52.722Z",
   "children": [
     {
       "type": "entry",
@@ -93018,6 +93018,33 @@
       "wm-private": false,
       "rels": {
         "canonical": "https://blog.glasp.co/p/e0ab9928-eb6b-4134-b7b9-59052fb34eae/"
+      }
+    },
+    {
+      "type": "entry",
+      "author": {
+        "type": "card",
+        "name": "Maggie Appleton",
+        "photo": "https://avatars.webmention.io/maggieappleton.com/1b2c4bd86cfecaf726248e172b1ba5aab78658b1ebd39c7a41c825e6315ca64a.png",
+        "url": ""
+      },
+      "url": "https://robot.villas/users/maggie_appleton/posts/23488620",
+      "published": "2026-12-09T00:00:00",
+      "published_ts": 1796774400,
+      "wm-received": "2026-12-09T19:51:50Z",
+      "wm-id": 2062824,
+      "wm-source": "https://robot.villas/users/maggie_appleton/posts/23488620",
+      "wm-target": "https://maggieappleton.com/unreasonable-times",
+      "wm-protocol": "webmention",
+      "content": {
+        "html": "<h1><a href=\"https://maggieappleton.com/unreasonable-times\">Speculative Design in Unreasonable Times</a></h1><p><a href=\"https://maggieappleton.com/unreasonable-times\">https://maggieappleton.com/unreasonable-times</a></p>",
+        "text": "Speculative Design in Unreasonable Timeshttps://maggieappleton.com/unreasonable-times"
+      },
+      "mention-of": "https://maggieappleton.com/unreasonable-times",
+      "wm-property": "mention-of",
+      "wm-private": false,
+      "rels": {
+        "canonical": "https://robot.villas/users/maggie_appleton/posts/23488620"
       }
     }
   ]
