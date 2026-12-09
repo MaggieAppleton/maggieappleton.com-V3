@@ -1,15 +1,20 @@
+/* Dividers run edge to edge across the rail, between its three groups. */
 .editor-dock-divider {
 	flex: 0 0 1px;
 	align-self: stretch;
-	margin: -6px 4px;
-	background: rgb(255 255 255 / 20%);
+	margin: 2px calc(var(--dock-pad) * -1);
+	background: #343841;
 }
 
 .editor-dock .editor-dock-pill .editor-dock-tool-button {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 0.42rem 0.68rem;
+	position: relative;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	width: var(--dock-button);
+	height: var(--dock-button);
+	padding: 0;
+	border-radius: calc(var(--dock-button) / 2);
 }
 
 .editor-dock .editor-dock-pill .editor-dock-tool-button.is-open,

@@ -17,9 +17,10 @@ export function MarkerButton({ count, open, onToggle, buttonRef }) {
 	return React.createElement("button", { type: "button", ref: buttonRef,
 		className: `editor-dock-tool-button${open ? " is-open" : ""}`,
 		"aria-controls": "editor-marker-drawer", "aria-expanded": open,
-		"aria-label": `TODOs, ${count} unresolved`, title: "TODOs", onClick: onToggle },
+		"aria-label": `TODOs, ${count} unresolved`, onClick: onToggle },
 	React.createElement(ListChecksIcon, { size: 18, "aria-hidden": "true" }),
-	"TODOs", React.createElement("span", { className: "editor-marker-count" }, count));
+	React.createElement("span", { className: "editor-marker-count", "aria-hidden": "true" }, count),
+	React.createElement("span", { className: "editor-dock-tooltip", "aria-hidden": "true" }, "TODOs"));
 }
 
 const EXIT_MS = 420;

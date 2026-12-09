@@ -64,13 +64,24 @@
 }
 
 .editor-dock {
+	--dock-button: 32px;
+	--dock-pad: 3px;
+	--dock-edge: 12px;
+	--dock-width: calc(var(--dock-button) + var(--dock-pad) * 2 + 2px);
 	position: fixed;
-	right: 24px;
-	bottom: 24px;
+	top: 50%;
+	right: var(--dock-edge);
 	z-index: 30;
 	width: max-content;
-	max-width: calc(100vw - 48px);
+	transform: translateY(-50%);
 	font: 600 var(--font-size-xs) var(--font-sans);
+}
+.editor-dock--fallback {
+	top: auto;
+	right: 24px;
+	bottom: 24px;
+	max-width: calc(100vw - 48px);
+	transform: none;
 }
 .editor-dock-pill,
 .editor-dock-panel {
@@ -85,12 +96,13 @@
 }
 .editor-dock-pill {
 	display: flex;
+	flex-direction: column;
 	align-items: center;
-	justify-content: center;
-	row-gap: 12px;
-	column-gap: 4px;
-	padding: 6px 12px 6px 8px;
+	gap: 2px;
+	padding: var(--dock-pad);
+	border-radius: calc(var(--dock-button) / 2 + var(--dock-pad) + 1px);
 }
+.editor-dock--fallback .editor-dock-pill { flex-direction: row; padding: 6px; border-radius: 999px; }
 .editor-dock-pill a,
 .editor-dock-pill button,
 .editor-dock-actions button,
@@ -110,20 +122,12 @@
 .editor-dock-actions button:hover,
 .editor-dock-section > button:hover { background: rgb(255 255 255 / 12%); }
 .editor-dock-pill button:disabled { cursor: not-allowed; opacity: 0.42; }
-.editor-dock-pill .editor-dock-save-button { padding-inline-start: calc(0.68rem - 6px); }
-.editor-dock-pill > button:not(.editor-dock-icon) {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-}
 .editor-dock-pill .editor-dock-save-status {
 	display: grid;
-	flex: 0 0 20px;
 	place-items: center;
-	width: 20px;
-	height: 20px;
 	color: var(--color-sea-blue);
 }
+.editor-dock-save-button:has(.editor-dock-save-status--error) { background: rgb(225 98 79 / 18%); }
 .editor-dock-save-status--saved { color: var(--color-status-success); }
 .editor-dock-save-status--error { color: var(--color-dark-salmon); }
 .editor-dock-save-status svg { display: block; }
@@ -143,21 +147,15 @@
 @media (prefers-reduced-motion: reduce) {
 	.editor-dock-status-icon--spinning { animation: none; }
 }
-.editor-dock-pill .editor-dock-icon {
-	display: grid;
-	flex: 0 0 40px;
-	place-items: center;
-	box-sizing: border-box;
-	width: 40px;
-	height: 40px;
-	padding: 0;
-}
-.editor-dock-exit { position: relative; }
+.editor-dock-exit { color: rgb(255 255 255 / 72%); }
 .editor-dock-tooltip {
 	position: absolute;
-	bottom: calc(100% + 8px);
-	left: 28px;
+	top: 50%;
+	right: calc(100% + 10px);
 	display: none;
+	transform: translateY(-50%);
+	font-weight: 400;
+	line-height: 1;
 	box-sizing: border-box;
 	padding: 6px 8px;
 	border: 1px solid #343841;
@@ -168,24 +166,25 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-.editor-dock-exit:hover + .editor-dock-tooltip,
-.editor-dock-exit:focus-visible + .editor-dock-tooltip { display: block; }
+.editor-dock-tool-button:hover > .editor-dock-tooltip,
+.editor-dock-tool-button:focus-visible > .editor-dock-tooltip { display: block; }
 .editor-dock :is(a, button, summary):focus-visible {
 	outline: 2px solid white;
 	outline-offset: -3px;
 }
 .editor-dock-panel {
 	position: absolute;
-	bottom: calc(100% + var(--space-xs));
-	right: 0;
-	width: min(34rem, calc(100vw - 48px));
-	max-height: max(4rem, calc(100dvh - 170px));
+	top: 50%;
+	right: calc(100% + 8px);
+	width: min(34rem, calc(100vw - var(--dock-edge) - var(--dock-width) - 8px - 24px));
+	max-height: calc(100dvh - 48px);
+	transform: translateY(-50%);
 	overflow: auto;
 	border-radius: var(--border-radius-lg);
 	padding: 14px;
 	font: 400 var(--font-size-xs) / 1.45 var(--font-sans);
 }
-.editor-dock-panel--static { position: static; width: min(34rem, calc(100vw - 48px)); margin-bottom: var(--space-xs); }
+.editor-dock-panel--static { position: static; width: min(34rem, calc(100vw - 48px)); margin-bottom: var(--space-xs); transform: none; }
 .editor-dock-section + .editor-dock-section {
 	margin-top: var(--space-s);
 	padding-top: var(--space-s);
@@ -200,7 +199,11 @@
 .editor-dock-technical-details summary { cursor: pointer; }
 .editor-dock-technical-details p { margin: var(--space-3xs) 0 0; overflow-wrap: anywhere; }
 
-.editor-checkpoint-panel { width: min(32rem, calc(100vw - 48px)); padding: 8px; border-radius: 999px; }
+.editor-dock .editor-checkpoint-panel {
+	top: calc(var(--dock-pad) + var(--dock-button) + 3px);
+	width: min(32rem, calc(100vw - var(--dock-edge) - var(--dock-width) - 8px - 24px));
+	padding: 6px; border-radius: 999px; transform: none;
+}
 .editor-dock .editor-checkpoint-panel p { width: auto; margin: 0; padding: 0.3rem 0.6rem; font: inherit; }
 .editor-checkpoint-form { display: flex; align-items: center; gap: 4px; }
 .editor-checkpoint-form input {
@@ -214,7 +217,7 @@
 }
 .editor-checkpoint-form button:hover { background: rgb(255 255 255 / 20%); }
 .editor-checkpoint-form button:disabled { cursor: not-allowed; opacity: 0.42; }
-.editor-history-panel { width: min(38rem, calc(100vw - 48px)); }
+.editor-dock .editor-history-panel { width: min(38rem, calc(100vw - var(--dock-edge) - var(--dock-width) - 8px - 24px)); }
 .editor-dock .editor-history-panel h2 { margin: 0 0 4px; color: inherit; font: 700 var(--font-size-xs) / 1.2 var(--font-sans); }
 .editor-dock .editor-history-panel p { width: auto; margin: 0 0 8px; font: inherit; }
 .editor-history-hint { color: rgb(255 255 255 / 68%); }
@@ -433,13 +436,20 @@
 
 /* TODO & bracket marker sidebar */
 .editor-marker-count {
-	min-width: 1.25em;
-	padding: 0 0.4em;
+	position: absolute;
+	top: 0;
+	right: -2px;
+	box-sizing: border-box;
+	min-width: 15px;
+	height: 15px;
+	padding: 0 4px;
 	border-radius: 999px;
-	background: rgb(255 255 255 / 16%);
-	font-size: 0.85em;
-	line-height: 1.5;
+	background: var(--color-dark-salmon);
+	box-shadow: 0 0 0 2px #13151a;
+	color: white;
+	font: 700 10px / 15px var(--font-sans);
 	text-align: center;
+	pointer-events: none;
 }
 .editor-marker-drawer {
 	--marker-visual: var(--color-purple);
@@ -531,7 +541,7 @@
 .editor-marker-drawer :is(button):focus-visible { outline: 2px solid var(--color-sea-blue); outline-offset: 2px; }
 @media (min-width: 900px) {
 	.editor-dock { transition: right 500ms cubic-bezier(0.32, 0.72, 0, 1); }
-	html[data-marker-drawer-open] .editor-dock { right: calc(360px + 8px + 24px); z-index: 1003; }
+	html[data-marker-drawer-open] .editor-dock { right: calc(360px + 8px + var(--dock-edge)); z-index: 1003; }
 }
 html[data-marker-drawer-open] .editor-dock { z-index: 1003; }
 ::highlight(editor-marker-jump) { background-color: #ffe27a; color: #1d1d1b; }

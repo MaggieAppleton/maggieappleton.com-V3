@@ -172,8 +172,13 @@ Writing to save.\n`);
 		const viewport = page.viewportSize();
 		const bounds = await dock.boundingBox();
 		expect(bounds).not.toBeNull();
-		expect(Math.round(viewport.width - (bounds.x + bounds.width))).toBe(24);
-		expect(Math.round(viewport.height - (bounds.y + bounds.height))).toBe(24);
+		// A vertical rail on the right edge, centred, clear of Astro's bottom-centre toolbar and its hover zone.
+		expect(Math.round(viewport.width - (bounds.x + bounds.width))).toBe(12);
+		expect(Math.abs(bounds.y + bounds.height / 2 - viewport.height / 2)).toBeLessThan(2);
+		expect(bounds.height).toBeGreaterThan(bounds.width);
+		const astroZone = { left: viewport.width / 2 - 170, right: viewport.width / 2 + 170, top: viewport.height - 98 };
+		expect(bounds.x > astroZone.right || bounds.x + bounds.width < astroZone.left
+			|| bounds.y + bounds.height < astroZone.top).toBe(true);
 
 		const save = page.getByRole("button", { name: "Save", exact: true });
 		await expect(save).toHaveAccessibleName("Save");
@@ -181,6 +186,12 @@ Writing to save.\n`);
 		await expect(save.locator(".editor-dock-save-status")).toHaveAttribute("aria-hidden", "true");
 		await expect(page.locator(".editor-dock-save-live-status")).toHaveAttribute("role", "status");
 		await expect(page.locator(".editor-dock-save-live-status")).toHaveText("Saved");
+		// The rail shows only the status icon; its state is spelled out on hover.
+		const saveTip = save.locator(".editor-dock-tooltip");
+		await expect(saveTip).toBeHidden();
+		await save.hover();
+		await expect(saveTip).toBeVisible();
+		await expect(saveTip).toHaveText("Saved");
 	});
 
 	test("shows saving and failed Save states from real document requests", async ({ page }) => {
@@ -219,7 +230,7 @@ Writing to save.\n`);
 		test.setTimeout(120_000);
 		await openEditor(page);
 		const exit = page.getByRole("link", { name: "Exit editor" });
-		const tooltip = page.locator(".editor-dock-tooltip");
+		const tooltip = exit.locator(".editor-dock-tooltip");
 		await expect(exit).not.toHaveAttribute("title");
 		await expect(tooltip).toHaveText("Exit editor");
 		await expect(tooltip).toHaveAttribute("aria-hidden", "true");
@@ -230,9 +241,12 @@ Writing to save.\n`);
 		const save = page.getByRole("button", { name: "Save", exact: true });
 		await save.click();
 		await expect(save).toBeFocused();
-		// Exit immediately precedes Save in the dock's keyboard order.
-		await page.keyboard.press("Shift+Tab");
+		// Save leads the rail and Exit closes it, so Tab reaches Exit last.
+		for (let step = 0; step < 8 && !(await exit.evaluate((element) => element === document.activeElement)); step += 1) {
+			await page.keyboard.press("Tab");
+		}
 		await expect(exit).toBeFocused();
+		await expect(page.locator(".editor-dock-pill > :is(a, button)").last()).toHaveAccessibleName("Exit editor");
 		await expect(tooltip).toBeVisible();
 		await exit.click();
 		await expect(page).toHaveURL(new RegExp(`/${slug}$`));

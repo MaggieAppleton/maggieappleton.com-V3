@@ -74,8 +74,19 @@ function SaveStatusIcon({ state }) {
 		"aria-hidden": "true",
 	},
 		React.createElement(StatusIcon, { className: kind === "saving" ? "editor-dock-status-icon--spinning" : undefined,
-			size: 20, weight: kind === "saved" ? "fill" : "regular", "aria-hidden": "true" }),
+			size: 18, weight: kind === "saved" ? "fill" : "regular", "aria-hidden": "true" }),
 	);
+}
+
+/** Visual-only label for a rail control; the control's aria-label carries its name. */
+export function DockTip({ children }) {
+	return React.createElement("span", { className: "editor-dock-tooltip", "aria-hidden": "true" }, children);
+}
+
+function saveTooltip(state) {
+	if (state.status === "Unsaved") return "Unsaved. Click to save";
+	if (state.status === "Couldn't save") return "Couldn’t save. Click to retry";
+	return state.status;
 }
 
 function SaveLiveStatus({ state }) {
@@ -396,34 +407,35 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 					retry: onRetry, canRetry: false, copyLabel: "Copy browser version" }),
 				React.createElement(TechnicalDetails, { error: state.storageError })),
 		),
-		React.createElement("div", { className: "editor-dock-pill" },
-			React.createElement("a", { className: "editor-dock-icon editor-dock-exit", href: previewUrl, "aria-label": "Exit editor" },
-				React.createElement(XIcon, { size: 20, "aria-hidden": "true" })),
-			React.createElement("span", { className: "editor-dock-tooltip", "aria-hidden": "true" }, "Exit editor"),
-			React.createElement("button", { type: "button", className: "editor-dock-save-button", ref: saveButtonRef, onClick: onRetry,
+		React.createElement("div", { className: "editor-dock-pill", role: "toolbar", "aria-label": "Writing editor", "aria-orientation": "vertical" },
+			React.createElement("button", { type: "button", className: "editor-dock-tool-button editor-dock-save-button", ref: saveButtonRef,
+				onClick: onRetry, "aria-label": "Save",
 				disabled: Boolean(state.conflict || state.conversionError || state.resolving) },
-				React.createElement(SaveStatusIcon, { state }), "Save"),
+				React.createElement(SaveStatusIcon, { state }), React.createElement(DockTip, null, saveTooltip(state))),
 			React.createElement(SaveLiveStatus, { state }),
-			hasActions && React.createElement("button", { className: "editor-dock-icon", type: "button", ref: buttonRef,
+			checkpointProps && React.createElement("button", { type: "button", className: `editor-dock-tool-button${checkpointOpen ? " is-open" : ""}`,
+				ref: checkpointButtonRef, "aria-controls": "editor-checkpoint-panel", "aria-expanded": checkpointOpen,
+				"aria-label": "Checkpoint", disabled: checkpointBusy || Boolean(state.conflict || state.conversionError || state.resolving),
+				onClick: () => void openCheckpoint() },
+				React.createElement(GitCommitIcon, { size: 18, "aria-hidden": "true" }),
+				React.createElement(DockTip, null, "Checkpoint: commit to git")),
+			hasActions && React.createElement("button", { className: `editor-dock-tool-button editor-dock-details-button${open ? " is-open" : ""}`,
+				type: "button", ref: buttonRef,
 				"aria-controls": "editor-dock-panel", "aria-expanded": open,
-				"aria-label": open ? "Close details" : "Details", title: open ? "Close details" : "Details",
+				"aria-label": open ? "Close details" : "Details",
 				onClick: () => {
 					dismissCheckpoint();
 					onAssistToggle(false);
 					setHistoryOpen(false);
 					setMarkersOpen(false);
 					setOpen((current) => !current);
-				} }, React.createElement(DetailsIcon)),
+				} }, React.createElement(DetailsIcon), React.createElement(DockTip, null, open ? "Close details" : "Details")),
 			React.createElement("span", { className: "editor-dock-divider", "aria-hidden": "true" }),
 			historyProps && React.createElement("button", { type: "button", className: `editor-dock-tool-button${historyOpen ? " is-open" : ""}`,
 				ref: historyButtonRef, "aria-controls": "editor-history-panel", "aria-expanded": historyOpen,
-				"aria-label": "History", title: "Version history", onClick: toggleHistory },
-				React.createElement(ClockCounterClockwiseIcon, { size: 18, "aria-hidden": "true" }), "History"),
-			checkpointProps && React.createElement("button", { type: "button", className: `editor-dock-tool-button${checkpointOpen ? " is-open" : ""}`,
-				ref: checkpointButtonRef, "aria-controls": "editor-checkpoint-panel", "aria-expanded": checkpointOpen,
-				"aria-label": "Checkpoint", title: "Checkpoint: commit this file to git", disabled: checkpointBusy || Boolean(state.conflict || state.conversionError || state.resolving),
-				onClick: () => void openCheckpoint() },
-				React.createElement(GitCommitIcon, { size: 18, "aria-hidden": "true" })),
+				"aria-label": "History", onClick: toggleHistory },
+				React.createElement(ClockCounterClockwiseIcon, { size: 18, "aria-hidden": "true" }),
+				React.createElement(DockTip, null, "History")),
 			(markers.length > 0 || markersOpen) && React.createElement(MarkerButton, { count: markers.length, open: markersOpen,
 				buttonRef: markersButtonRef,
 				onToggle: () => {
@@ -434,14 +446,19 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 			React.createElement("button", { type: "button", className: `editor-dock-tool-button${assistOpen ? " is-open" : ""}`,
 				ref: assistButtonRef,
 				"aria-controls": "editor-assist-panel", "aria-expanded": assistOpen,
-				"aria-label": "Assist", title: "Assist", onClick: toggleAssist },
-				React.createElement(SparkleIcon, { size: 18, "aria-hidden": "true" }), "Assist"),
+				"aria-label": "Assist", onClick: toggleAssist },
+				React.createElement(SparkleIcon, { size: 18, "aria-hidden": "true" }),
+				React.createElement(DockTip, null, "Assist")),
+			React.createElement("span", { className: "editor-dock-divider", "aria-hidden": "true" }),
+			React.createElement("a", { className: "editor-dock-tool-button editor-dock-exit", href: previewUrl, "aria-label": "Exit editor" },
+				React.createElement(XIcon, { size: 18, "aria-hidden": "true" }),
+				React.createElement(DockTip, null, "Exit editor")),
 		),
 	);
 }
 
 export function MountFailureDock({ message, previewUrl }) {
-	return React.createElement("div", { className: "editor-dock" },
+	return React.createElement("div", { className: "editor-dock editor-dock--fallback" },
 		React.createElement("div", { className: "editor-dock-panel editor-dock-panel--static", role: "alert" },
 			React.createElement(PanelSection, { title: "Editor unavailable" },
 				React.createElement("p", null, "The editor couldn’t start. Reload this page or return to the preview."),
