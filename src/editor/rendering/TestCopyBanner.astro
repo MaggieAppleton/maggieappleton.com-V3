@@ -1,0 +1,34 @@
+---
+import { copyBannerText } from "../server/editor-copy.mjs";
+
+interface Props { copy?: { kind: string; savesAllowed: boolean; lane: string | null; name: string } | null }
+const { copy } = Astro.props;
+const text = copyBannerText(copy);
+---
+
+{text && (
+	<div class="editor-test-copy" role="alert" data-editor-test-copy={copy?.lane ?? copy?.name}>
+		<strong>{text}</strong>
+		<span>{copy?.savesAllowed ? "Saves go to this copy only." : "Saving is off."}</span>
+	</div>
+)}
+
+<style>
+	/* Fixed and click-through: always visible, never in the way of writing. */
+	.editor-test-copy {
+		position: fixed;
+		z-index: 2147483000;
+		inset: 0 0 auto 0;
+		display: flex;
+		justify-content: center;
+		gap: 0.75em;
+		padding: 0.55rem 1rem;
+		background: #b3261e;
+		color: white;
+		font: 400 14px/1.4 var(--font-sans);
+		text-align: center;
+		pointer-events: none;
+	}
+	.editor-test-copy strong { font-weight: 700; }
+	.editor-test-copy span { color: rgb(255 255 255 / 80%); }
+</style>
