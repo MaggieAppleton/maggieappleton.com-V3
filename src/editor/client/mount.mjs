@@ -34,7 +34,6 @@ function plainTextField(element, label, onChange) {
 }
 
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
-const reloadedKey = (documentId) => `local-writing-editor:reloaded-from-disk:${documentId}`;
 const HISTORY_KEEP_TIMEOUT = 5000;
 
 function parses(source) {
@@ -269,25 +268,15 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 
 	function restoreScroll() {
 		try {
-			if (sessionStorage.getItem(reloadedKey(boot.documentId))) {
-				sessionStorage.removeItem(reloadedKey(boot.documentId));
-				const notice = "The file changed on disk, so the editor reloaded it. The text you had is in History.";
-				setProtectedWarning(notice);
-				setTimeout(() => setProtectedWarning((shown) => (shown === notice ? null : shown)), 8000);
-			}
-		} catch { /* The notice is a convenience. */ }
-		try {
 			const saved = sessionStorage.getItem(scrollKey(boot.documentId));
 			if (saved === null) return;
 			sessionStorage.removeItem(scrollKey(boot.documentId));
 			window.scrollTo({ top: Number(saved) || 0, behavior: "instant" });
 		} catch { /* Scroll position is a convenience. */ }
 	}
-	function reloadPage({ fromDisk = false } = {}) {
-		try {
-			sessionStorage.setItem(scrollKey(boot.documentId), String(window.scrollY));
-			if (fromDisk) sessionStorage.setItem(reloadedKey(boot.documentId), "1");
-		} catch { /* Scroll position is a convenience. */ }
+	function reloadPage() {
+		try { sessionStorage.setItem(scrollKey(boot.documentId), String(window.scrollY)); }
+		catch { /* Scroll position is a convenience. */ }
 		location.reload();
 	}
 	/**
@@ -381,7 +370,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 			}
 			if (!clean(current)) return mergeOrSettle(current);
 			session.acceptDisk(conflict);
-			reloadPage({ fromDisk: true });
+			reloadPage();
 		});
 	}, [state.conflict, state.resolving, Boolean(state.inFlight), settledConflict]);
 
