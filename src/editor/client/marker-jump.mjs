@@ -3,7 +3,9 @@ import { scanSourceMarkers } from "../source/writing-markers.mjs";
 
 const HIGHLIGHT = "editor-marker-jump";
 const HIGHLIGHT_MS = 3200;
-const SCAN_DELAY_MS = 250;
+// Rescanning parses the whole document. Exports happen every couple of seconds
+// while writing, so a longer delay than that runs the scan only once typing stops.
+const SCAN_DELAY_MS = 3000;
 // The rich-text engine renders an empty markdown link with a placeholder URL.
 const EMPTY_HREFS = new Set(["", "https://"]);
 

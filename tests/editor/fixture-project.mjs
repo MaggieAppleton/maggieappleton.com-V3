@@ -270,8 +270,6 @@ export async function startFixturePreview(projectRoot, build, { timeout } = {}) 
   await mkdir(logDirectory, { recursive: true });
   const child = spawn(process.execPath, [await astroCliPath(projectRoot), "preview", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: projectRoot,
-    // Most specs check what lands on disk, so they autosave after a short pause.
-    env: { ...process.env, LOCAL_EDITOR_AUTOSAVE_IDLE_MS: String(autosaveIdleMs) },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
