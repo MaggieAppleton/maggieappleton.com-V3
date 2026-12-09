@@ -13,6 +13,13 @@ async function caretAtEndOfParagraph(page, index) {
 	await page.keyboard.press("End");
 }
 
+// Save before a test ends, so a save sent on page close cannot land after the
+// next test resets the file and look like an outside edit.
+async function settleSave(page) {
+	await page.keyboard.press("ControlOrMeta+s");
+	await expect(page.locator(".editor-dock-save-live-status")).toHaveText("Saved");
+}
+
 function recoveryRecords(page) {
 	return page.evaluate(() => Object.keys(localStorage)
 		.filter((key) => key.startsWith("local-writing-editor:v1:") && !key.includes(":discarded:"))
@@ -60,6 +67,7 @@ test.describe("recovery copies while typing", () => {
 		await reopened.goto(server.origin + editorPath);
 		await reopened.getByRole("button", { name: "Recover browser version" }).click();
 		await expect(reopened.locator(".editor-body")).toContainText(passage.trim());
+		await settleSave(reopened);
 		await reopened.close();
 	});
 
@@ -82,5 +90,6 @@ test.describe("recovery copies while typing", () => {
 		const owed = typed.filter((item) => checkedAt - item.at > 2_500).map((item) => item.character).join("");
 		expect(owed.length).toBeGreaterThan(60);
 		expect(stored, "recovery copy is missing writing typed over 2.5 seconds ago").toContain(owed);
+		await settleSave(page);
 	});
 });
