@@ -86,6 +86,10 @@ Plain prose with no slides.
 			await expect(page.locator(`${slide(3)}[data-editor-slide-active]`)).toHaveCount(1);
 			await page.waitForTimeout(1500);
 			await page.screenshot({ path: `${shots}/badges.png` });
+			await page.emulateMedia({ colorScheme: "dark" });
+			await page.waitForTimeout(300);
+			await page.screenshot({ path: `${shots}/badges-dark.png` });
+			await page.emulateMedia({ colorScheme: "light" });
 		}
 
 		await caretInto(page, 13);

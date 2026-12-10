@@ -801,59 +801,59 @@ html[data-editor-drawer-open]:has(.editor-dock[data-anchor="top"]) .editor-readi
 @media (prefers-reduced-motion: reduce) {
 	.editor-fm-chip { animation: none; }
 	.editor-fm-switch-thumb, .editor-fm-switch { transition-duration: 1ms; }
-/* Talk transcripts: a quiet badge on every slide block, drawn by CSS so it is
-   never part of the editable text, and a frame on the block the slide panel shows. */
+}
+
+/* Talk transcripts: a running-head label on every slide block, drawn by CSS
+   so it is never part of the editable text. The block the slide frame shows
+   gets a darker label and a hairline beside it. Monochrome on purpose. */
 #local-writing-editor .editor-body .scrolly-text [data-slide] {
 	position: relative;
-	border-radius: var(--border-radius-base);
-	transition: background-color 0.25s ease-out, box-shadow 0.25s ease-out;
 }
 #local-writing-editor .editor-body .scrolly-text [data-slide][data-editor-slide-label]::before {
 	content: attr(data-editor-slide-label);
 	align-self: flex-start;
 	margin-bottom: var(--space-2xs);
-	padding: 3px 9px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: 999px;
-	background: var(--color-light-cream);
-	color: var(--color-gray-600);
-	font: 600 11px / 1.3 var(--font-sans);
-	letter-spacing: 0.03em;
+	color: var(--color-gray-500);
+	font: 600 10.5px / 1.4 var(--font-sans);
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 	pointer-events: none;
 	user-select: none;
-	transition: color 0.25s ease-out, border-color 0.25s ease-out, background-color 0.25s ease-out;
-}
-#local-writing-editor .editor-body .scrolly-text [data-slide][data-editor-slide-active] {
-	background: linear-gradient(90deg, var(--color-crimson-5), transparent);
-	box-shadow: inset 3px 0 0 var(--color-crimson-50);
+	transition: color 0.2s ease-out;
 }
 #local-writing-editor .editor-body .scrolly-text [data-slide][data-editor-slide-active]::before {
-	border-color: var(--color-crimson-20);
-	background: var(--color-crimson-5);
-	color: var(--color-bright-crimson);
+	color: var(--color-black);
+}
+#local-writing-editor .editor-body .scrolly-text [data-slide][data-editor-slide-active]::after {
+	content: "";
+	position: absolute;
+	top: var(--space-l);
+	bottom: var(--space-l);
+	left: 0;
+	width: 1px;
+	background: var(--color-gray-400);
+	pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-	#local-writing-editor .editor-body .scrolly-text [data-slide],
 	#local-writing-editor .editor-body .scrolly-text [data-slide]::before { transition: none; }
 }
 
-/* Talk position bar: sits under the slide frame (or in the bottom-left corner
-   when the frame is hidden), clear of the dock rail and the dev toolbar. */
+/* Talk position bar: reads like a page number under the slide frame (or in
+   the bottom-left corner when the frame is hidden), clear of the dock rail
+   and the dev toolbar. */
 .editor-talk-bar {
 	position: fixed;
 	z-index: 25;
 	display: flex;
 	align-items: center;
-	gap: 2px;
-	padding: 3px;
+	gap: 0;
+	padding: 2px;
 	border: 1px solid var(--color-gray-200);
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--color-light-cream) 92%, transparent);
-	box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 12px rgb(0 0 0 / 6%);
-	backdrop-filter: blur(6px);
-	color: var(--color-gray-800);
+	border-radius: var(--border-radius-base);
+	background: var(--color-light-cream);
+	color: var(--color-gray-600);
 	font: 400 var(--font-size-xs) / 1.2 var(--font-sans);
 	font-variant-numeric: tabular-nums;
 }
@@ -862,64 +862,68 @@ html[data-editor-drawer-open]:has(.editor-dock[data-anchor="top"]) .editor-readi
 .editor-talk-bar[data-placement="corner"] { left: 16px; bottom: 16px; }
 .editor-talk-bar button {
 	border: 0;
-	border-radius: 999px;
+	border-radius: var(--border-radius-sm);
 	background: transparent;
 	color: inherit;
 	font: inherit;
 	cursor: pointer;
 }
-.editor-talk-bar button:hover:not(:disabled) { background: var(--color-crimson-5); color: var(--color-crimson); }
-.editor-talk-bar button:focus-visible { outline: 2px solid var(--color-crimson-50); outline-offset: 1px; }
+.editor-talk-bar button:hover:not(:disabled) { color: var(--color-black); }
+.editor-talk-bar button:focus-visible { outline: 1px solid var(--color-gray-600); outline-offset: 0; }
 .editor-talk-bar-step {
 	display: grid;
 	place-items: center;
-	width: 28px;
-	height: 28px;
+	width: 26px;
+	height: 26px;
 	padding: 0 0 2px;
-	font-size: 20px !important;
+	color: var(--color-gray-500) !important;
+	font-size: 18px !important;
 	line-height: 1 !important;
 }
+.editor-talk-bar-step:hover:not(:disabled) { color: var(--color-black) !important; }
 .editor-talk-bar-step:disabled { cursor: default; opacity: 0.35; }
-.editor-talk-bar-position { padding: 6px 10px; white-space: nowrap; }
-.editor-talk-bar-position strong { color: var(--color-crimson); font-weight: 700; }
+.editor-talk-bar-position { padding: 5px 8px; white-space: nowrap; }
+.editor-talk-bar-position strong { color: var(--color-black); font-weight: 600; }
 .editor-talk-bar-total,
-.editor-talk-bar-detail { color: var(--color-gray-600); }
+.editor-talk-bar-detail { color: var(--color-gray-500); }
 .editor-talk-bar-popover {
 	position: absolute;
 	left: 50%;
-	top: calc(100% + 8px);
+	top: calc(100% + 6px);
 	width: min(22rem, calc(100vw - 32px));
 	transform: translateX(-50%);
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding: 8px;
+	gap: 4px;
+	padding: 6px;
 	border: 1px solid var(--color-gray-200);
-	border-radius: var(--border-radius-lg);
+	border-radius: var(--border-radius-base);
 	background: var(--color-light-cream);
-	box-shadow: 0 4px 12px rgb(0 0 0 / 8%), 0 12px 32px rgb(0 0 0 / 10%);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 7%);
 }
 .editor-talk-bar[data-placement="corner"] .editor-talk-bar-popover { left: 0; transform: none; }
 .editor-talk-bar-popover[hidden] { display: none; }
-.editor-talk-bar-popover[data-direction="up"] { top: auto; bottom: calc(100% + 8px); }
+.editor-talk-bar-popover[data-direction="up"] { top: auto; bottom: calc(100% + 6px); }
 .editor-talk-bar-filter {
 	box-sizing: border-box;
 	width: 100%;
-	padding: 6px 10px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--border-radius-base);
-	background: var(--color-white);
+	padding: 6px 8px;
+	border: 0;
+	border-bottom: 1px solid var(--color-gray-200);
+	border-radius: 0;
+	background: transparent;
 	color: var(--color-black);
 	font: inherit;
 }
-.editor-talk-bar-filter:focus { outline: 2px solid var(--color-crimson-20); border-color: var(--color-crimson-50); }
+.editor-talk-bar-filter::placeholder { color: var(--color-gray-500); }
+.editor-talk-bar-filter:focus { outline: none; border-bottom-color: var(--color-gray-600); }
 .editor-talk-bar-list {
 	width: auto;
-	font: inherit;
 	max-height: min(22rem, 50vh);
 	overflow: auto;
 	margin: 0;
 	padding: 0;
+	font: inherit;
 	list-style: none;
 }
 .editor-talk-bar-list li { margin: 0; }
@@ -928,19 +932,19 @@ html[data-editor-drawer-open]:has(.editor-dock[data-anchor="top"]) .editor-readi
 	display: flex;
 	gap: 10px;
 	width: 100%;
-	padding: 5px 8px;
-	border-radius: var(--border-radius-base) !important;
+	padding: 5px 6px;
+	color: var(--color-gray-800) !important;
 	text-align: left;
-	line-height: 1.35;
+	line-height: 1.4;
 }
-.editor-talk-bar-choice[aria-current] { background: var(--color-crimson-10) !important; color: var(--color-crimson); }
+.editor-talk-bar-choice:hover { color: var(--color-black) !important; }
+.editor-talk-bar-choice[aria-current] { color: var(--color-black) !important; font-weight: 700; }
 .editor-talk-bar-choice-number {
-	flex: 0 0 2.6em;
+	flex: 0 0 2.2em;
 	color: var(--color-gray-500);
-	font-weight: 600;
 	text-align: right;
 }
-.editor-talk-bar-choice[aria-current] .editor-talk-bar-choice-number { color: inherit; }
+.editor-talk-bar-choice[aria-current] .editor-talk-bar-choice-number { color: var(--color-black); }
 .editor-talk-bar-choice-text {
 	display: -webkit-box;
 	overflow: hidden;
@@ -948,10 +952,9 @@ html[data-editor-drawer-open]:has(.editor-dock[data-anchor="top"]) .editor-readi
 	-webkit-line-clamp: 2;
 }
 .editor-talk-bar-choice-step {
-	padding: 0 5px;
-	border-radius: 999px;
-	background: var(--color-gray-100);
-	color: var(--color-gray-600);
-	font-size: 0.85em;
+	color: var(--color-gray-500);
+	font-size: 0.8em;
 	font-weight: 600;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
 }
