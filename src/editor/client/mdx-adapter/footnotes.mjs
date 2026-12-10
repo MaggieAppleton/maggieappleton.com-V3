@@ -178,7 +178,7 @@ function FootnoteControls({ sourceText }) {
 
 	useEffect(() => {
 		const unregisterKey = editor.registerCommand(KEY_DOWN_COMMAND, (event) => {
-			if (!isFootnoteShortcut(event) || editor.isEditable() === false) return false;
+			if (!isFootnoteShortcut(event) || readOnly || !editor.isEditable()) return false;
 			event.preventDefault();
 			try { insertFootnote(editor, { sourceText: sourceText() }); }
 			catch { /* The shortcut does nothing where a footnote cannot go. */ }
@@ -195,7 +195,7 @@ function FootnoteControls({ sourceText }) {
 			return true;
 		}, COMMAND_PRIORITY_HIGH);
 		return () => { unregisterKey(); unregisterBackspace(); };
-	}, [editor, sourceText]);
+	}, [editor, readOnly, sourceText]);
 
 	if (!active) return null;
 	const root = editor.getRootElement()?.closest(".mdxeditor");
@@ -224,11 +224,16 @@ export function createFootnotePlugin({ sourceText = () => "" } = {}) {
 	})();
 	return {
 		plugin,
-		/** Insert a footnote at the live selection; see $insertFootnote for options. */
-		insert(options = {}) {
+		/**
+		 * Insert a footnote at the live selection and return its node key.
+		 * `content` fills it. Numbering always reads the adapter's own sources;
+		 * a read-only or non-editable editor is never changed.
+		 */
+		insert({ content = "" } = {}) {
 			const editor = realm?.getValue(rootEditor$);
 			if (!editor) throw new Error("Article editor is not ready");
-			return insertFootnote(editor, { sourceText: sourceText(), ...options });
+			if (realm.getValue(readOnly$) || !editor.isEditable()) throw new Error("The article is read-only");
+			return insertFootnote(editor, { content: String(content), sourceText: sourceText() });
 		},
 	};
 }

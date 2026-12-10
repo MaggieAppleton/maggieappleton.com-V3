@@ -11,6 +11,7 @@ import {
 import { assertPermittedSourceChange } from "../../src/editor/server/validate-document.mjs";
 import { createDocumentIndex } from "../../src/editor/server/document-index.mjs";
 import { buildWikiEntries } from "../../src/editor/server/wiki-entries.mjs";
+import { wikiTokenSource } from "../../src/editor/source/wiki-token.mjs";
 import { resolveWikiTarget, searchWikiEntries } from "../../src/editor/client/mdx-adapter/wiki-search.mjs";
 
 const frontmatter = (type = "note") => [
@@ -150,7 +151,8 @@ test("wiki entries list the latest version once with picker fields", () => {
   ]);
   assert.deepEqual(entries.map((entry) => entry.title), ["A Talk", "Command Bar", "The Cozy Web", "Thinking v2"]);
   assert.deepEqual(entries[1], { title: "Command Bar", slug: "command-bar", collection: "patterns",
-    growthStage: "budding", description: "Pattern", aliases: ["Command Palette"], draft: false });
+    growthStage: "budding", description: "Pattern", aliases: ["Command Palette"], draft: false,
+    linkText: "Command Bar", linkNames: ["Command Bar", "Command Palette"] });
   assert.equal(entries[3].slug, "thinking");
   assert.deepEqual(entries[2].aliases, ["cozy web"]);
   assert.equal(entries[0].draft, true);
@@ -200,4 +202,71 @@ test("articles get Footnote from the shared component map, so no import is neede
   assert.match(route, /<Content components=\{mdxComponents\} \/>/u);
   const editor = await readFile(new URL("../../src/editor/routes/editor.astro", import.meta.url), "utf8");
   assert.match(editor, /<Content components=\{mdxComponents\} \/>/u);
+});
+
+const pageFrontmatter = `${frontmatter()}`;
+
+test("titles with Markdown and MDX punctuation save as wiki links that parse back exactly", async () => {
+  const titles = ["A *B*", "A {B}", "A &amp; B", "A & B", "A <B>", "Tick `code`", "100% ~sure~",
+    "*start", "end*", "_lead", "snake_case_name", "a\\b", "Plain Title"];
+  for (const title of titles) {
+    const document = createSourceDocument(note);
+    const body = structuredClone(document.body);
+    const paragraph = paragraphWith(body, "Second paragraph");
+    paragraph.children[0].value = "Second paragraph *see* ";
+    paragraph.children.push({ type: "editorWikiLink", value: `[[${title}]]` }, { type: "text", value: " and *more*." });
+    const saved = serializeSourceDocument(document, { body });
+    const reparsed = createSourceDocument(saved);
+    const texts = [];
+    (function collect(node) {
+      if (node.type === "text") texts.push(node.value);
+      for (const child of node.children ?? []) collect(child);
+    })(paragraphWith(reparsed.body, "Second paragraph"));
+    assert.ok(texts.some((value) => value.includes(`[[${title}]]`)), `${title}: ${saved}`);
+    await validate(note, saved);
+  }
+  // Plain titles stay unescaped, so the site's backlink index reads them as written.
+  assert.equal(wikiTokenSource("[[snake_case_name]]"), "[[snake_case_name]]");
+  assert.equal(wikiTokenSource("[[A *B*]]"), "[[A \\*B\\*]]");
+  assert.equal(wikiTokenSource("[[A {B}]]"), "[[A \\{B}]]");
+  assert.equal(wikiTokenSource("[[same]]", { escaped: true }), "\\[[same]]");
+});
+
+test("pages that share a title link by a name only they own, or not at all", () => {
+  const page = (collection, id, data) => ({ collection, id, data: { growthStage: "budding", description: "d", ...data } });
+  const entries = buildWikiEntries([
+    // Pathnames sort /shared-essay before /shared-talk, so the essay owns the title.
+    page("essays", "shared-essay", { title: "Shared Title", aliases: ["shared"] }),
+    page("talks", "shared-talk", { title: "Shared Title", aliases: ["Shared Title (talk)"] }),
+    page("talks", "shared-talk-2", { title: "Shared Title" }),
+    // A static page's name beats any garden page.
+    page("notes", "about-me", { title: "About Maggie Appleton", aliases: ["Me"] }),
+    // A draft is checked as if published, without displacing a published page.
+    page("notes", "a-draft", { title: "Shared Title", draft: true }),
+  ], { staticPages: { "/about": { title: "About Maggie Appleton", description: "About" } } });
+  const by = (slug) => entries.find((entry) => entry.slug === slug);
+  assert.equal(by("shared-essay").linkText, "Shared Title");
+  assert.deepEqual(by("shared-talk").linkNames, ["Shared Title (talk)"]);
+  assert.equal(by("shared-talk").linkText, "Shared Title (talk)");
+  assert.equal(by("shared-talk-2").linkText, null);
+  assert.equal(by("about-me").linkText, "Me");
+  assert.equal(by("a-draft").linkText, "Shared Title");
+
+  const titles = searchWikiEntries(entries, "shared title").map(({ entry }) => entry.slug);
+  assert.ok(!titles.includes("shared-talk-2"), "a page no name reaches is not offered");
+  assert.ok(titles.includes("shared-talk"));
+  assert.equal(resolveWikiTarget(entries, "shared title").slug, "shared-essay");
+  assert.equal(resolveWikiTarget(entries, "Shared Title (talk)").slug, "shared-talk");
+  assert.equal(resolveWikiTarget(entries, "About Maggie Appleton"), null);
+});
+
+test("validation rejects repeated new footnote numbers, nested footnotes and footnotes in headings", async () => {
+  const twice = note.replace("without notes.", "without notes.<Footnote idName={2}>A.</Footnote> <Footnote idName={2}>B.</Footnote>");
+  await assert.rejects(validate(note, twice), /changed/u);
+  await validate(note, note.replace("without notes.", "without notes.<Footnote idName={2}>A.</Footnote> <Footnote idName={3}>B.</Footnote>"));
+  const nested = note.replace("An *authored* note.", "An *authored* note.<Footnote idName={2}>Inner.</Footnote>");
+  await assert.rejects(validate(note, nested), /heading or another footnote/u);
+  const heading = `${pageFrontmatter}## A heading\n\nProse.\n`;
+  await assert.rejects(validate(heading, heading.replace("## A heading", "## A heading<Footnote idName={1}>No.</Footnote>")),
+    /heading or another footnote/u);
 });

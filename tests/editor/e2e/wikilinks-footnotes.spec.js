@@ -20,7 +20,14 @@ test.describe("wiki links, footnotes and patterns", () => {
 		footnote: `footnote-add-${id}`,
 		remove: `footnote-remove-${id}`,
 		pattern: `pattern-edit-${id}`,
+		review: `wiki-review-${id}`,
+		punct: `punctuated-${id}`,
+		sharedA: `shared-a-${id}`,
+		sharedB: `shared-b-${id}`,
+		sharedC: `shared-c-${id}`,
 	};
+	const shared = `Shared Fixture Title ${id}`;
+	const published = (title, extra = "") => `---\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(`${title} description`)}\nstartDate: 2026-09-25\nupdated: 2026-09-25\ntype: note\ngrowthStage: budding\n${extra}---\n\nBody.\n`;
 	const notePath = (slug) => `src/content/notes/${slug}.mdx`;
 	const read = (path) => readFile(fixture.resolve(path), "utf8");
 
@@ -32,6 +39,12 @@ test.describe("wiki links, footnotes and patterns", () => {
 		await fixture.write(notePath(docs.footnote), `${frontmatter("Footnote add test")}The garden makes a bold claim about growth.\n\nA second paragraph.<Footnote idName={1}>An authored note.</Footnote> Then more.\n`);
 		await fixture.write(notePath(docs.remove), `${frontmatter("Footnote remove test")}Keep this sentence.<Footnote idName={1}>Remove this note.</Footnote> And this one.\n\nShortcut paragraph here.\n`);
 		await fixture.write(`src/content/patterns/${docs.pattern}.mdx`, `${frontmatter("Pattern edit test", "pattern")}Pattern prose to edit.<Footnote idName={1}>A pattern footnote.</Footnote>\n`);
+		await fixture.write(notePath(docs.review), `${frontmatter("Wiki review test")}Escape paragraph here.\n\nPunctuation paragraph here.\n\nShared paragraph here.\n\nFootnote paragraph here.\n`);
+		await fixture.write(notePath(docs.punct), published("A *Starred* {Curly} & Note"));
+		// Pathnames sort shared-a first, so it owns the title; b has an alias of its own; c has nothing left.
+		await fixture.write(notePath(docs.sharedA), published(shared));
+		await fixture.write(notePath(docs.sharedB), published(shared, `aliases: [${JSON.stringify(`${shared} talk`)}]\n`));
+		await fixture.write(notePath(docs.sharedC), published(shared));
 		server = await startFixtureServer(fixture.root, { timeout: 150_000 });
 	});
 
@@ -260,5 +273,81 @@ test.describe("wiki links, footnotes and patterns", () => {
 		await save(page);
 		await expect.poll(() => read(`src/content/patterns/${docs.pattern}.mdx`))
 			.toContain("Pattern prose to edit and keep.<Footnote idName={1}>A pattern footnote Edited.</Footnote>\n");
+	});
+
+	test("review fixes: reopening after Esc, punctuated titles, shared titles, footnote validation", async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 860 });
+		await openEditor(page, `notes:${docs.review}`);
+		const picker = page.getByTestId("wiki-link-picker");
+
+		// Esc, then delete the [[ and retype it at the same place without pausing.
+		await select(page, "Escape paragraph");
+		await page.keyboard.type(" [[");
+		await expect(picker).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(picker).toBeHidden();
+		// Hold animation frames, as a busy page would, so the frame-based refresh
+		// only sees the end state: the same [[ at the same place.
+		await page.evaluate(() => {
+			const queue = new Map();
+			let next = 1;
+			window.__heldFrames = { queue, raf: window.requestAnimationFrame, caf: window.cancelAnimationFrame };
+			window.requestAnimationFrame = (callback) => { queue.set(next, callback); return next++; };
+			window.cancelAnimationFrame = (handle) => { queue.delete(handle); };
+		});
+		await page.keyboard.press("Backspace");
+		await page.keyboard.press("Backspace");
+		await page.keyboard.type("[[");
+		await page.evaluate(() => {
+			const { queue, raf, caf } = window.__heldFrames;
+			window.requestAnimationFrame = raf;
+			window.cancelAnimationFrame = caf;
+			for (const callback of queue.values()) callback(performance.now());
+		});
+		await expect(picker).toBeVisible();
+		await page.keyboard.press("Escape");
+		for (let index = 0; index < 2; index++) await page.keyboard.press("Backspace");
+
+		// A title with Markdown and MDX punctuation saves as a link that parses back.
+		await select(page, "Punctuation paragraph");
+		await page.keyboard.type(" [[starred curly");
+		await expect(picker.getByRole("option").first()).toContainText("A *Starred* {Curly} & Note");
+		await page.keyboard.press("Enter");
+		await expect(page.locator(".editor-body .editor-wiki-link")).toHaveText("[[A *Starred* {Curly} & Note]]");
+
+		// Of three pages sharing a title, the picker offers only those a name reaches.
+		await select(page, "Shared paragraph");
+		await page.keyboard.type(` [[${shared.toLowerCase()}`);
+		const options = picker.getByRole("option").filter({ hasText: shared });
+		await expect(options).toHaveCount(2);
+		await expect(options.nth(1)).toContainText(`links as “${shared} talk”`);
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("Enter");
+		await save(page);
+		await expect.poll(() => read(notePath(docs.review))).toContain(
+			`Punctuation paragraph [[A \\*Starred\\* \\{Curly} & Note]] here.\n\nShared paragraph [[${shared} talk]] here.\n`);
+		await page.reload();
+		await expect(page.locator(".editor-body .editor-wiki-link").first()).toHaveText("[[A *Starred* {Curly} & Note]]");
+		await page.locator(".editor-body .editor-wiki-link", { hasText: `${shared} talk` }).click();
+		await expect(page.getByTestId("wiki-link-card").getByRole("link")).toHaveAttribute("href", `/${docs.sharedB}`);
+		await page.keyboard.press("Escape");
+
+		// The server refuses footnotes the editor would never write.
+		const statuses = await page.evaluate(async ({ documentId }) => {
+			const { token } = JSON.parse(document.getElementById("local-editor-bootstrap").textContent);
+			const headers = { "X-Local-Editor-Token": token };
+			const current = await (await fetch(`/_editor/api/document?documentId=${encodeURIComponent(documentId)}`, { headers })).json();
+			const put = async (source) => (await fetch("/_editor/api/document", { method: "PUT",
+				headers: { ...headers, "Content-Type": "application/json" },
+				body: JSON.stringify({ documentId, baseRevision: current.revision, requestId: crypto.randomUUID(), source }) })).status;
+			const add = (text) => current.source.replace("Footnote paragraph here.", text);
+			return [
+				await put(add("Footnote paragraph<Footnote idName={1}>A.</Footnote> <Footnote idName={1}>B.</Footnote> here.")),
+				await put(add("Footnote paragraph<Footnote idName={1}>A<Footnote idName={2}>B.</Footnote></Footnote> here.")),
+				await put(current.source.replace("Escape paragraph here.", "## Heading<Footnote idName={1}>A.</Footnote>")),
+			];
+		}, { documentId: `notes:${docs.review}` });
+		expect(statuses).toEqual([422, 422, 422]);
+		expect(await read(notePath(docs.review))).not.toContain("<Footnote");
 	});
 });

@@ -25,7 +25,8 @@ const bracketsExtractor = (content) => {
   if (!content) return null;
   const matches = content.match(/\[\[(.*?)\]\]/g);
   if (!matches) return null;
-  return matches.map((match) => match.slice(2, -2));
+  // Undo Markdown backslash escapes, as in `[[A \*B\*]]`, to get the visible target.
+  return matches.map((match) => match.slice(2, -2).replace(/\\([!-/:-@[-`{-~])/g, "$1"));
 };
 
 // Get all content files from a directory, including those in subdirectories

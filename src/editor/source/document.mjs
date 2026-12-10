@@ -9,6 +9,7 @@ import { gfmToMarkdown } from "mdast-util-gfm";
 import { parseFrontmatter, frontmatterPatches } from "./frontmatter.mjs";
 import { openingTagEnd } from "./jsx-shell.mjs";
 import { FOOTNOTE_CLOSING, isNewFootnoteNode } from "./footnotes.mjs";
+import { wikiTokenSource } from "./wiki-token.mjs";
 import { preserveLiteralBlankLines, spliceDecodedText } from "./text-source.mjs";
 import {
 	assertProtectedRegions,
@@ -34,8 +35,8 @@ const parser = unified()
 const markdownOptions = { bullet: "-", extensions: [mdxToMarkdown(), gfmToMarkdown()],
 	handlers: {
 		text: (...args) => preserveLiteralBlankLines(defaultHandlers.text(...args)),
-		editorWikiLink: (node) => node.value,
-		editorEscapedWiki: (node) => `\\${node.value}`,
+		editorWikiLink: (node) => wikiTokenSource(node.value),
+		editorEscapedWiki: (node) => wikiTokenSource(node.value, { escaped: true }),
 	} };
 
 function restoreBomOffsets(root) {
@@ -299,8 +300,7 @@ function renderBody(document, body) {
 		const entry = ledger.nodes.get(identityOf(node));
 		if (!entry) {
 			if (node.type === "editorWikiLink" || node.type === "editorEscapedWiki") {
-				if (!/^\[\[[^\[\]\n]+\]\]$/u.test(node.value)) throw new Error("Invalid wiki-link target");
-				return node.type === "editorEscapedWiki" ? `\\${node.value}` : node.value;
+				return wikiTokenSource(node.value, { escaped: node.type === "editorEscapedWiki" });
 			}
 			if (isNewFootnoteNode(node)) {
 				// The editor's own footnote shell; its prose renders like any new phrasing.

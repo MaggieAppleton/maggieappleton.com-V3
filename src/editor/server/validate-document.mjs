@@ -41,13 +41,17 @@ function protectedSource(document) {
 
 function componentWrappers(document) {
 	const wrappers = [];
-	function visit(node) {
+	function visit(node, context) {
+		let inside = context;
 		if (isWritingComponent(node)) {
-			wrappers.push(JSON.stringify([node.name, ...componentShell(node, document.source)]));
+			// Where it sits, so a new footnote can be held to the editor's rules.
+			wrappers.push({ name: node.name, shell: componentShell(node, document.source), ...context });
+			if (node.name === FOOTNOTE) inside = { ...inside, inFootnote: true };
 		}
-		for (const child of node.children ?? []) visit(child);
+		if (node.type === "heading") inside = { ...inside, inHeading: true };
+		for (const child of node.children ?? []) visit(child, inside);
 	}
-	visit(document.body);
+	visit(document.body, { inFootnote: false, inHeading: false });
 	return wrappers;
 }
 
@@ -109,22 +113,26 @@ export async function assertPermittedSourceChange({ originalSource, candidateSou
 /**
  * Writing component shells are read-only, with one exception: the editor may
  * remove an authored Footnote, or add one in its own `<Footnote idName={N}>`
- * shape with a number no authored Footnote uses. Authored ones keep their order.
+ * shape with a number no other footnote uses, outside headings and footnotes.
+ * Authored ones keep their order.
  */
 function assertComponentWrappers(original, candidate) {
-	const isFootnote = (wrapper) => JSON.parse(wrapper)[0] === FOOTNOTE;
-	const others = (wrappers) => JSON.stringify(wrappers.filter((wrapper) => !isFootnote(wrapper)));
+	const key = (wrapper) => JSON.stringify([wrapper.name, ...wrapper.shell]);
+	const others = (wrappers) => JSON.stringify(wrappers.filter((wrapper) => wrapper.name !== FOOTNOTE).map(key));
 	if (others(original) !== others(candidate)) invalid("A writing component wrapper or its attributes changed");
-	const authored = original.filter(isFootnote);
-	const authoredIds = new Set(authored.map((wrapper) => footnoteIdsInSource(JSON.parse(wrapper)[1])[0]));
+	const authored = original.filter((wrapper) => wrapper.name === FOOTNOTE);
+	const authoredKeys = authored.map(key);
+	const usedIds = new Set(authored.map((wrapper) => footnoteIdsInSource(wrapper.shell[0])[0]));
 	let next = 0;
-	for (const wrapper of candidate.filter(isFootnote)) {
-		const found = authored.indexOf(wrapper, next);
+	for (const wrapper of candidate.filter((item) => item.name === FOOTNOTE)) {
+		const found = authoredKeys.indexOf(key(wrapper), next);
 		if (found !== -1) { next = found + 1; continue; }
-		const [, opening, closing] = JSON.parse(wrapper);
-		if (!isNewFootnoteOpening(opening) || closing !== FOOTNOTE_CLOSING
-			|| authoredIds.has(footnoteIdsInSource(opening)[0])) {
+		const [opening, closing] = wrapper.shell;
+		const id = footnoteIdsInSource(opening)[0];
+		if (!isNewFootnoteOpening(opening) || closing !== FOOTNOTE_CLOSING || usedIds.has(id)) {
 			invalid("A writing component wrapper or its attributes changed");
 		}
+		if (wrapper.inFootnote || wrapper.inHeading) invalid("A footnote cannot go inside a heading or another footnote");
+		usedIds.add(id);
 	}
 }

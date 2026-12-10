@@ -38,10 +38,14 @@ export function scoreName(rawName, rawQuery) {
 	return subsequenceScore(name, query);
 }
 
-/** Ranked `{ entry, matched, score }` for a query; drafts sort after published entries. */
+/**
+ * Ranked `{ entry, matched, score }` for a query; drafts sort after published
+ * entries. Pages no name can link to (another page claims them all) are left out.
+ */
 export function searchWikiEntries(entries, query, limit = 8) {
 	const results = [];
 	for (const entry of entries ?? []) {
+		if (!entry.linkText) continue;
 		let best = { score: 0, matched: entry.title };
 		for (const name of [entry.title, ...(entry.aliases ?? [])]) {
 			// An alias must beat the title clearly to be named as the match.
@@ -56,12 +60,13 @@ export function searchWikiEntries(entries, query, limit = 8) {
 	return results.slice(0, limit);
 }
 
-/** The entry a `[[target]]` links to on the site, or null. */
+/** The entry a `[[target]]` links to on the site, or null. Published pages win over drafts. */
 export function resolveWikiTarget(entries, target) {
 	const wanted = normalize(target);
 	if (!wanted) return null;
-	return (entries ?? []).find((entry) => [entry.title, ...(entry.aliases ?? [])]
-		.some((name) => normalize(name) === wanted)) ?? null;
+	const reaches = (entry) => (entry.linkNames ?? []).some((name) => normalize(name) === wanted);
+	return (entries ?? []).find((entry) => !entry.draft && reaches(entry))
+		?? (entries ?? []).find(reaches) ?? null;
 }
 
 let cached = null;

@@ -3,6 +3,7 @@ import { $applyNodeReplacement, $createTextNode, $getNodeByKey, $getSelection,
 	$isRangeSelection, TextNode } from "lexical";
 import React, { useEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext.js";
+import { unescapeWikiSource, wikiTokenSource } from "../../source/wiki-token.mjs";
 
 const WIKI_TOKEN = /\[\[[^\[\]\n]+\]\]/u;
 const WIKI_TOKENS = /\[\[[^\[\]\n]+\]\]/gu;
@@ -44,7 +45,8 @@ function sourceTokenKinds(node, source, bodyOffset) {
 	const visibleTokens = [...node.value.matchAll(WIKI_TOKENS)];
 	if (sourceTokens.length !== visibleTokens.length) return null;
 	return sourceTokens.map((match, index) => {
-		if (match[0].replace(/^\\/u, "") !== visibleTokens[index][0]) return null;
+		// Escaped punctuation inside the brackets (`[[A \\*B\\*]]`) still spells the visible target.
+		if (unescapeWikiSource(match[0].replace(/^\\/u, "")) !== visibleTokens[index][0]) return null;
 		let precedingBackslashes = match[0].startsWith("\\") ? 1 : 0;
 		for (let at = match.index - 1; at >= 0 && raw[at] === "\\"; at--) precedingBackslashes++;
 		return precedingBackslashes % 2 === 1 ? "literal" : "link";
@@ -112,8 +114,8 @@ export function createWikiLinkPlugin(sourceDocument, bodyOffset) {
 			// MDXEditor serializes its own mdast after every transaction, before our
 			// source-aware serializer runs. Teach that path the two wiki token types.
 			realm.pub(addToMarkdownExtension$, { handlers: {
-				editorWikiLink: (node) => node.value,
-				editorEscapedWiki: (node) => `\\${node.value}`,
+				editorWikiLink: (node) => wikiTokenSource(node.value),
+				editorEscapedWiki: (node) => wikiTokenSource(node.value, { escaped: true }),
 			} });
 			realm.pub(addImportVisitor$, {
 				priority: 960,

@@ -71,7 +71,9 @@ function EntryList({ id, results, active, onPick, onHover }) {
 		h("span", { className: "editor-wiki-option-title" }, entry.title),
 		h("span", { className: "editor-wiki-option-detail" },
 			h(Meta, { entry }),
-			matched !== entry.title ? h("span", { className: "editor-wiki-alias" }, ` · “${matched}”`) : null),
+			entry.linkText !== entry.title
+				? h("span", { className: "editor-wiki-alias" }, ` · links as “${entry.linkText}”`)
+				: matched !== entry.title ? h("span", { className: "editor-wiki-alias" }, ` · “${matched}”`) : null),
 		entry.description ? h("span", { className: "editor-wiki-option-description" }, entry.description) : null)));
 }
 
@@ -162,7 +164,14 @@ function WikiPicker() {
 			cancelAnimationFrame(frame.current);
 			frame.current = requestAnimationFrame(refresh);
 		};
-		const unregister = editor.registerUpdateListener(schedule);
+		const unregister = editor.registerUpdateListener(({ editorState }) => {
+			// Forget an Esc dismissal as soon as its `[[` is gone, before the frame
+			// refresh: deleting and retyping `[[` in one frame must reopen the picker.
+			if (dismissed.current && editorState.read($openerAtCaret)?.signature !== dismissed.current) {
+				dismissed.current = null;
+			}
+			schedule();
+		});
 		document.addEventListener("selectionchange", schedule);
 		window.addEventListener("resize", schedule);
 		window.addEventListener("scroll", schedule, true);
@@ -178,7 +187,8 @@ function WikiPicker() {
 	const pick = useCallback((entry) => {
 		const current = state.current.opener;
 		if (!current) return;
-		editor.update(() => { $insertWikiLink(current, entry.title); }, { discrete: true });
+		// The name that the site resolves to this page, which may be an alias.
+		editor.update(() => { $insertWikiLink(current, entry.linkText); }, { discrete: true });
 		setOpener(null);
 		editor.focus();
 	}, [editor]);
@@ -327,13 +337,11 @@ function WikiLinkCard() {
 			setActive((index) => (index + step + results.length) % results.length);
 		} else if (event.key === "Enter" || event.key === "Tab") {
 			event.preventDefault();
-			setText(results[active].entry.title);
+			setText(results[active].entry.linkText);
 		}
 	}
-	const names = [];
-	for (const name of resolved ? [resolved.title, ...resolved.aliases] : []) {
-		if (!names.some((kept) => kept.toLocaleLowerCase("en-GB") === name.toLocaleLowerCase("en-GB"))) names.push(name);
-	}
+	// Only names the site resolves to this page; a title another page shares is left out.
+	const names = resolved?.linkNames ?? [];
 	return createPortal(h("div", {
 		ref: cardRef, className: "editor-wiki-popover editor-wiki-card", "data-testid": "wiki-link-card",
 		style: { left: card.left, top: card.top }, role: "dialog", "aria-label": `Wiki link to ${target}`,
@@ -360,7 +368,7 @@ function WikiLinkCard() {
 			"aria-activedescendant": results.length ? `editor-wiki-card-list-${active}` : undefined,
 			onChange: (event) => { setSearch(event.target.value); setActive(0); }, onKeyDown: searchKeys }),
 		listBody({ entries, error, query: search, results, active, setActive,
-			pick: (entry) => setText(entry.title), id: "editor-wiki-card-list" })) : null,
+			pick: (entry) => setText(entry.linkText), id: "editor-wiki-card-list" })) : null,
 	h("div", { className: "editor-wiki-card-actions" },
 		search === null ? h(Button, { variant: "ghost", size: "sm", onClick: () => { setSearch(""); setActive(0); } },
 			h(MagnifyingGlass, { size: 14, "aria-hidden": true }), "Change target") : null,
