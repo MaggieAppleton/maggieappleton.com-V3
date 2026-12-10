@@ -4,6 +4,7 @@ import matter from "gray-matter";
 import { fileURLToPath } from "url";
 import { STATIC_PAGE_PREVIEWS } from "../data/static-page-previews.js";
 import { buildInternalLinkPreviews } from "../utils/buildInternalLinkPreviews.js";
+import { decodeWikiSource } from "../utils/wikiLinkSource.mjs";
 import {
   getPublicationBaseSlug,
   isVersionedPublicationEntry,
@@ -25,8 +26,8 @@ const bracketsExtractor = (content) => {
   if (!content) return null;
   const matches = content.match(/\[\[(.*?)\]\]/g);
   if (!matches) return null;
-  // Undo Markdown backslash escapes, as in `[[A \*B\*]]`, to get the visible target.
-  return matches.map((match) => match.slice(2, -2).replace(/\\([!-/:-@[-`{-~])/g, "$1"));
+  // Undo escapes such as `[[A \*B\*]]` or `[[www&#46;example.com]]` to get the visible target.
+  return matches.map((match) => decodeWikiSource(match.slice(2, -2)));
 };
 
 // Get all content files from a directory, including those in subdirectories

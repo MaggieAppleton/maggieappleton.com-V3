@@ -3,7 +3,7 @@ import { $applyNodeReplacement, $createTextNode, $getNodeByKey, $getSelection,
 	$isRangeSelection, TextNode } from "lexical";
 import React, { useEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext.js";
-import { unescapeWikiSource, wikiTokenSource } from "../../source/wiki-token.mjs";
+import { isWritableWikiTarget, unescapeWikiSource, wikiTokenSource } from "../../source/wiki-token.mjs";
 
 const WIKI_TOKEN = /\[\[[^\[\]\n]+\]\]/u;
 const WIKI_TOKENS = /\[\[[^\[\]\n]+\]\]/gu;
@@ -76,8 +76,13 @@ function exportToken(lexicalNode, mdastParent, actions, type) {
 function WikiLinkTransform() {
 	const [editor] = useLexicalComposerContext();
 	useEffect(() => {
+		// A target GFM would turn into a URL or email link (`www.example.com`) can
+		// never be a wiki link on the site, so it stays plain text.
+		const linkable = (token) => isWritableWikiTarget(token.slice(2, -2));
 		const unwrapToken = (node) => {
-			if (node.isComposing() || (WHOLE_WIKI_TOKEN.test(node.getTextContent()) && !node.hasFormat("code"))) return;
+			const text = node.getTextContent();
+			if (node.isComposing() || (WHOLE_WIKI_TOKEN.test(text) && !node.hasFormat("code")
+				&& (node instanceof LiteralWikiTextNode || linkable(text)))) return;
 			const plain = $createTextNode(node.getTextContent());
 			plain.setFormat(node.getFormat()).setStyle(node.getStyle());
 			node.replace(plain);
@@ -92,7 +97,7 @@ function WikiLinkTransform() {
 				&& !(node instanceof WikiLinkTextNode)) {
 				node.spliceText(0, 1, " ", false);
 			}
-			const match = WIKI_TOKEN.exec(node.getTextContent());
+			const match = [...node.getTextContent().matchAll(WIKI_TOKENS)].find((found) => linkable(found[0]));
 			if (!match) return;
 			const start = match.index;
 			const parts = node.splitText(start, start + match[0].length);

@@ -10,8 +10,9 @@ import {
 } from "../../src/editor/source/footnotes.mjs";
 import { assertPermittedSourceChange } from "../../src/editor/server/validate-document.mjs";
 import { createDocumentIndex } from "../../src/editor/server/document-index.mjs";
-import { buildWikiEntries } from "../../src/editor/server/wiki-entries.mjs";
-import { wikiTokenSource } from "../../src/editor/source/wiki-token.mjs";
+import { buildWikiEntries, siteLookupText } from "../../src/editor/server/wiki-entries.mjs";
+import { isWritableWikiTarget, wikiTokenSource } from "../../src/editor/source/wiki-token.mjs";
+import { decodeWikiSource } from "../../src/utils/wikiLinkSource.mjs";
 import { resolveWikiTarget, searchWikiEntries } from "../../src/editor/client/mdx-adapter/wiki-search.mjs";
 
 const frontmatter = (type = "note") => [
@@ -250,7 +251,8 @@ test("pages that share a title link by a name only they own, or not at all", () 
   assert.equal(by("shared-talk").linkText, "Shared Title (talk)");
   assert.equal(by("shared-talk-2").linkText, null);
   assert.equal(by("about-me").linkText, "Me");
-  assert.equal(by("a-draft").linkText, "Shared Title");
+  // A draft never takes a name a published page already answers to.
+  assert.equal(by("a-draft").linkText, null);
 
   const titles = searchWikiEntries(entries, "shared title").map(({ entry }) => entry.slug);
   assert.ok(!titles.includes("shared-talk-2"), "a page no name reaches is not offered");
@@ -269,4 +271,55 @@ test("validation rejects repeated new footnote numbers, nested footnotes and foo
   const heading = `${pageFrontmatter}## A heading\n\nProse.\n`;
   await assert.rejects(validate(heading, heading.replace("## A heading", "## A heading<Footnote idName={1}>No.</Footnote>")),
     /heading or another footnote/u);
+});
+
+test("only names that survive the site's smartypants and quote folding are offered", () => {
+  assert.equal(siteLookupText("Gas Town's Agent"), "Gas Town's Agent");
+  assert.equal(siteLookupText("Wait..."), "Wait…");
+  assert.equal(siteLookupText("A -- B"), "A — B");
+  const page = (collection, id, data) => ({ collection, id, data: { growthStage: "budding", description: "d", ...data } });
+  const entries = buildWikiEntries([
+    // The index keeps the curly apostrophe, but the plugin straightens the link text.
+    page("notes", "gastown", { title: "Gas Town’s Agent Patterns" }),
+    page("notes", "gastown-alias", { title: "Gas Town’s Other Note", aliases: ["Gas Town's Other Note"] }),
+    page("notes", "spread", { title: "JavaScript's ...spread Operator" }),
+    page("notes", "quoted", { title: "Designing an “I Think You're Wrong” Button" }),
+    page("notes", "plain", { title: "Plain Note's Title" }),
+    page("notes", "draft-new", { title: "Fresh Draft Title", draft: true }),
+    page("notes", "web", { title: "A Web Note", aliases: ["www.example.com", "http://example.com", "abc@example.com"] }),
+  ], { staticPages: {} });
+  const by = (slug) => entries.find((entry) => entry.slug === slug);
+  assert.equal(by("gastown").linkText, null);
+  // Its curly title works too: the site straightens it, then finds the straight alias.
+  assert.deepEqual(by("gastown-alias").linkNames, ["Gas Town’s Other Note", "Gas Town's Other Note"]);
+  assert.equal(by("spread").linkText, null);
+  assert.equal(by("quoted").linkText, null);
+  assert.equal(by("plain").linkText, "Plain Note's Title");
+  assert.equal(by("draft-new").linkText, "Fresh Draft Title");
+  assert.deepEqual(by("web").linkNames, ["A Web Note"]);
+  assert.ok(!searchWikiEntries(entries, "gas town").some(({ entry }) => entry.slug === "gastown"));
+});
+
+test("URL-like targets are not wiki links, and escaped tokens decode for backlinks", () => {
+  for (const target of ["www.example.com", "http://example.com", "abc@example.com"]) {
+    assert.equal(isWritableWikiTarget(target), false, target);
+    assert.throws(() => wikiTokenSource(`[[${target}]]`), /cannot be written/u);
+  }
+  assert.equal(isWritableWikiTarget("example dot com"), true);
+  // generate-links.js reads tokens through the same decoder.
+  assert.equal(decodeWikiSource("A \\*B\\* \\{C}"), "A *B* {C}");
+  assert.equal(decodeWikiSource("x&#46;y &#x40; a\\b"), "x.y @ a\\b");
+  assert.equal(decodeWikiSource("\\&#46;"), "&#46;");
+});
+
+test("validation rejects moving an authored footnote into a heading or a new footnote", async () => {
+  const doc = `${frontmatter()}## A heading\n\nProse with a note.<Footnote idName={1}>Authored.</Footnote> More.\n`;
+  await assert.rejects(validate(doc, doc
+    .replace("## A heading", "## A heading<Footnote idName={1}>Authored.</Footnote>")
+    .replace("<Footnote idName={1}>Authored.</Footnote> More.", " More.")), /heading or another footnote/u);
+  await assert.rejects(validate(doc, doc.replace("<Footnote idName={1}>Authored.</Footnote>",
+    "<Footnote idName={2}>New<Footnote idName={1}>Authored.</Footnote></Footnote>")), /heading or another footnote/u);
+  // A footnote already written in a heading can stay there while other prose is edited.
+  const legacy = `${frontmatter()}## Heading<Footnote idName={1}>Old.</Footnote>\n\nProse.\n`;
+  await validate(legacy, legacy.replace("Prose.", "Edited prose."));
 });

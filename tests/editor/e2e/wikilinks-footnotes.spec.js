@@ -308,6 +308,17 @@ test.describe("wiki links, footnotes and patterns", () => {
 		await page.keyboard.press("Escape");
 		for (let index = 0; index < 2; index++) await page.keyboard.press("Backspace");
 
+		// "Gas Town’s …" keeps a curly apostrophe the site's lookup straightens, so no name reaches it.
+		await select(page, "Escape paragraph here.");
+		await page.keyboard.type(" [[gas town");
+		await expect(picker).toBeVisible();
+		await expect(picker.getByRole("option").filter({ hasText: "Gas Town" })).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		// GFM would make this a URL link, so it is never turned into a wiki link.
+		await page.keyboard.type(" www.example.com]]");
+		await expect(page.locator(".editor-body .editor-wiki-link")).toHaveCount(0);
+		for (let index = 0; index < " [[gas town www.example.com]]".length; index++) await page.keyboard.press("Backspace");
+
 		// A title with Markdown and MDX punctuation saves as a link that parses back.
 		await select(page, "Punctuation paragraph");
 		await page.keyboard.type(" [[starred curly");
@@ -344,7 +355,7 @@ test.describe("wiki links, footnotes and patterns", () => {
 			return [
 				await put(add("Footnote paragraph<Footnote idName={1}>A.</Footnote> <Footnote idName={1}>B.</Footnote> here.")),
 				await put(add("Footnote paragraph<Footnote idName={1}>A<Footnote idName={2}>B.</Footnote></Footnote> here.")),
-				await put(current.source.replace("Escape paragraph here.", "## Heading<Footnote idName={1}>A.</Footnote>")),
+				await put(add("## Heading<Footnote idName={1}>A.</Footnote>")),
 			];
 		}, { documentId: `notes:${docs.review}` });
 		expect(statuses).toEqual([422, 422, 422]);

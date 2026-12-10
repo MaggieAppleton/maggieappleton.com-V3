@@ -113,8 +113,8 @@ export async function assertPermittedSourceChange({ originalSource, candidateSou
 /**
  * Writing component shells are read-only, with one exception: the editor may
  * remove an authored Footnote, or add one in its own `<Footnote idName={N}>`
- * shape with a number no other footnote uses, outside headings and footnotes.
- * Authored ones keep their order.
+ * shape with a number no other footnote uses. Authored ones keep their order.
+ * No footnote may newly sit inside a heading or another footnote.
  */
 function assertComponentWrappers(original, candidate) {
 	const key = (wrapper) => JSON.stringify([wrapper.name, ...wrapper.shell]);
@@ -126,7 +126,15 @@ function assertComponentWrappers(original, candidate) {
 	let next = 0;
 	for (const wrapper of candidate.filter((item) => item.name === FOOTNOTE)) {
 		const found = authoredKeys.indexOf(key(wrapper), next);
-		if (found !== -1) { next = found + 1; continue; }
+		if (found !== -1) {
+			// An authored footnote may stay where it was written, but not move
+			// into a heading or another footnote.
+			if ((wrapper.inFootnote && !authored[found].inFootnote) || (wrapper.inHeading && !authored[found].inHeading)) {
+				invalid("A footnote cannot go inside a heading or another footnote");
+			}
+			next = found + 1;
+			continue;
+		}
 		const [opening, closing] = wrapper.shell;
 		const id = footnoteIdsInSource(opening)[0];
 		if (!isNewFootnoteOpening(opening) || closing !== FOOTNOTE_CLOSING || usedIds.has(id)) {

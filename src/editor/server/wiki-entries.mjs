@@ -1,4 +1,7 @@
+import { unified } from "unified";
+import remarkSmartypants from "remark-smartypants";
 import { STATIC_PAGE_PREVIEWS } from "../../data/static-page-previews.js";
+import { isWritableWikiTarget } from "../source/wiki-token.mjs";
 import { buildInternalLinkPreviews } from "../../utils/buildInternalLinkPreviews.js";
 import { findInternalLinkPreviewByText } from "../../utils/internalLinkPreview.js";
 import {
@@ -37,6 +40,27 @@ const previewPost = (entry) => ({
 	description: entry.data.description,
 });
 
+const smartypants = unified().use(remarkSmartypants);
+
+/**
+ * The text src/plugins/remark-wiki-link.js looks up for a `[[name]]` token:
+ * Astro runs smartypants first (quotes curl, `--` and `...` become dashes and
+ * ellipses), then the plugin straightens quotes, but not the index it searches.
+ * So a title spelled with a curly apostrophe can never be reached by name.
+ */
+export function siteLookupText(name) {
+	const tree = { type: "root", children: [{ type: "paragraph", children: [{ type: "text", value: `[[${name}]]` }] }] };
+	smartypants.runSync(tree);
+	const text = tree.children[0].children.map((node) => node.value ?? "").join("");
+	const linkText = /\[\[(.*?)\]\]/u.exec(text)?.[1] ?? name;
+	return linkText.replace(/[‘’]/gu, "'").replace(/[“”]/gu, '"');
+}
+
+/** The pathname the site links `[[name]]` to, or null. */
+function sitePathname(name, previews) {
+	return previews ? findInternalLinkPreviewByText(siteLookupText(name), previews)?.pathname ?? null : null;
+}
+
 function previewsFor(entries, staticPages) {
 	try { return buildInternalLinkPreviews(entries.map(previewPost), staticPages); }
 	catch { return null; }
@@ -48,7 +72,8 @@ function previewsFor(entries, staticPages) {
  * by pathname, whose title or alias matches, so a shared title (an essay and
  * its talk) links to only one of them. `linkNames` lists the names that reach
  * this page, best first; `linkText` is the one to write, or null when another
- * page claims every name. Drafts are checked as if they were published.
+ * page claims every name. Drafts are checked as if they were published, but
+ * only keep names no published page answers to yet.
  */
 export function buildWikiEntries(entries, { staticPages = STATIC_PAGE_PREVIEWS } = {}) {
 	const pages = latestEntries(entries);
@@ -62,8 +87,11 @@ export function buildWikiEntries(entries, { staticPages = STATIC_PAGE_PREVIEWS }
 			if (!name || /[\[\]\n\r]/u.test(name) || names.some((kept) => folded(kept) === folded(name))) continue;
 			names.push(name);
 		}
-		const linkNames = previews
-			? names.filter((name) => findInternalLinkPreviewByText(name, previews)?.pathname === `/${slug}`) : [];
+		// A name must survive the site's lookup and land here. A draft may not
+		// take a name that already reaches a published or static page.
+		const linkNames = names.filter((name) => isWritableWikiTarget(name)
+			&& sitePathname(name, previews) === `/${slug}`
+			&& (!isDraft(entry) || sitePathname(name, publishedPreviews) === null));
 		return {
 			title: text(entry.data.title),
 			slug,
