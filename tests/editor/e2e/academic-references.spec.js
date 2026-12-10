@@ -73,6 +73,18 @@ test.describe("academic references", () => {
 		await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible();
 	}
 
+	// Right after a save Astro may still be recompiling the note; reload until the editor mounts.
+	async function reloadEditor(page) {
+		const body = page.getByRole("textbox", { name: "Article body" });
+		await expect.poll(async () => {
+			await page.reload({ waitUntil: "domcontentloaded" });
+			try {
+				await body.waitFor({ timeout: 5_000 });
+				return true;
+			} catch { return false; }
+		}, { timeout: 60_000, intervals: [500, 1_000, 2_000] }).toBe(true);
+	}
+
 	async function selectText(page, text) {
 		await page.evaluate((needle) => {
 			const root = document.querySelector(".editor-body");
@@ -146,8 +158,7 @@ test.describe("academic references", () => {
 		assert.ok(saved.includes(vanDongen) && saved.includes(lee), "untouched citations stay byte-for-byte");
 		assert.equal(saved.split(IMPORT).length, 2, "the existing import is not repeated");
 
-		await page.reload();
-		await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible();
+		await reloadEditor(page);
 		const reloaded = page.getByTestId("academic-reference").filter({ hasText: "Esterman & Rothlein, 2019" });
 		await expect(reloaded).toBeVisible();
 		await reloaded.click();
@@ -197,7 +208,7 @@ test.describe("academic references", () => {
 		const saved = await readFile(file("add"), "utf8");
 		assert.equal(saved, `${frontmatter("Uncited fixture")}${IMPORT}\n\nSustained attention <AcademicReference title="Models of sustained attention" href="https://doi.org/10.1016/j.copsyc.2019.03.005" year="2019" authors="Michael Esterman and David Rothlein" abstract="Sustained attention is a fundamental ability.">Esterman and Rothlein, 2019</AcademicReference> through the working day.\n\nA second paragraph stays exactly as written.\n`);
 
-		await page.reload();
+		await reloadEditor(page);
 		await expect(page.getByTestId("academic-reference")).toHaveText("Esterman and Rothlein, 2019");
 	});
 
@@ -217,7 +228,7 @@ test.describe("academic references", () => {
 		assert.ok(saved.includes("Knowledge workers report less critical thinking with AI tools (Lee 2025).\n"), saved);
 		assert.ok(saved.includes("performed progressively worse.\n"), saved);
 		assert.ok(saved.includes(esterman), "the remaining citation is untouched");
-		await page.reload();
+		await reloadEditor(page);
 		await expect(page.getByTestId("academic-reference")).toHaveCount(1);
 	});
 
