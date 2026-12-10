@@ -95,6 +95,10 @@ export function createAssistTransport({ boot, fetchImpl = fetch }) {
 			return (await send("citations", { method: "POST", signal,
 				body: { action: "search", claim, sourceType } })).json();
 		},
+		async academicMetadata(url, { signal } = {}) {
+			return (await send("citations", { method: "POST", signal,
+				body: { action: "metadata", url } })).json();
+		},
 		async *stream(request, { signal } = {}) {
 			const response = await send("generate", { method: "POST", signal, body: { ...request, stream: true } });
 			yield* sseText(response);

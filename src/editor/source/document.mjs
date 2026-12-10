@@ -12,6 +12,12 @@ import { FOOTNOTE_CLOSING, isNewFootnoteNode } from "./footnotes.mjs";
 import { definitionIdentifiers, restoreWikiReferences, wikiTokenSource } from "./wiki-token.mjs";
 import { preserveLiteralBlankLines, spliceDecodedText } from "./text-source.mjs";
 import {
+	isEditableAcademicReference,
+	serializeAcademicReference,
+	withAcademicImport,
+	withoutAddedAcademicImport,
+} from "./academic-reference.mjs";
+import {
 	assertProtectedRegions,
 	createSourceLedger,
 	identityOf,
@@ -92,6 +98,11 @@ const PHRASING_TYPES = new Set(["text", "emphasis", "strong", "delete", "inlineC
 /** Protected nodes that already exist in the source keep their authored text, not a re-serialization. */
 function withVerbatimProtected(node, ledger) {
 	const entry = ledger.nodes.get(identityOf(node));
+	if (isEditableAcademicReference(node)) {
+		// mdast's own JSX serializer would respell untouched citations.
+		return { type: "html", value: entry && sameSemantic(node, entry.snapshot)
+			? ledger.source.slice(entry.start, entry.end) : serializeAcademicReference(node) };
+	}
 	if (entry?.protected && sameSemantic(node, entry.snapshot)) {
 		return { type: "html", value: ledger.source.slice(entry.start, entry.end) };
 	}
@@ -325,6 +336,7 @@ function renderBody(document, body) {
 						{ first: index === 0, last: index === children.length - 1 })).join("")
 					+ FOOTNOTE_CLOSING;
 			}
+			if (isEditableAcademicReference(node)) return serializeAcademicReference(node);
 			if (isProtected(node) || node.type.startsWith("mdxJsx")) {
 				throw new Error(`Cannot insert unsupported ${node.type} content`);
 			}
@@ -333,6 +345,9 @@ function renderBody(document, body) {
 		if (sameSemantic(node, entry.snapshot)) return ledger.source.slice(entry.start, entry.end);
 		if (entry.protected) throw new Error(`Protected ${entry.type} source cannot be edited`);
 		if (entry.type === "text" && node.type === "text") return changedTextSource(node, entry, ledger);
+		if (isEditableAcademicReference(node) && entry.type === "mdxJsxTextElement") {
+			return serializeAcademicReference(node);
+		}
 		const wrapperChanged = node.type !== entry.type
 			|| !sameSemantic(withoutChildren(node), withoutChildren(entry.snapshot));
 		if (entry.type === "mdxJsxFlowElement" || entry.type === "mdxJsxTextElement") {
@@ -374,6 +389,20 @@ function protectedProjection(document) {
 	return regions;
 }
 
+/** The parsed body as it was before this serializer added a component import. */
+function withoutAddedImport(root) {
+	const children = [];
+	for (const child of root.children) {
+		if (child.type !== "mdxjsEsm") {
+			children.push(child);
+			continue;
+		}
+		const value = withoutAddedAcademicImport(child.value);
+		if (value.trim()) children.push(value === child.value ? child : { ...child, value });
+	}
+	return { ...root, children };
+}
+
 /** Return a validated candidate source; callers decide whether a disk write is needed. */
 export function serializeSourceDocument(document, options) {
 	return serializeSourceDocumentWithParse(document, options).source;
@@ -384,16 +413,22 @@ export function serializeSourceDocumentWithParse(document, { body = document.bod
 	if (!document?.ledger || !body || body.type !== "root") throw new TypeError("Invalid source document");
 	const nextBodySource = renderBody(document, body);
 	const patches = frontmatterPatches(document.frontmatter, metadataPatch);
-	const candidate = applyPatches(nextBodySource, patches);
+	let candidate = applyPatches(nextBodySource, patches);
 	if (candidate === document.source) return { source: candidate, parsed: document };
-	const reparsed = createSourceDocument(candidate);
+	let reparsed = createSourceDocument(candidate);
+	const imported = withAcademicImport(candidate, reparsed, { original: document.body });
+	if (imported.statement) {
+		candidate = imported.source;
+		reparsed = createSourceDocument(candidate);
+	}
 	const originalProtected = protectedProjection(document);
-	const newProtected = protectedProjection(reparsed);
+	const newProtected = imported.statement
+		? protectedProjection({ body: withoutAddedImport(reparsed.body) }) : protectedProjection(reparsed);
 	if (JSON.stringify(originalProtected) !== JSON.stringify(newProtected)) {
 		throw Object.assign(new Error("Edited source changed protected MDX content"),
 			{ code: "MDX_PROTECTED_CONTENT_CHANGED" });
 	}
-	if (!sameSupportedStructure(body, reparsed.body)) {
+	if (!sameSupportedStructure(body, imported.statement ? withoutAddedImport(reparsed.body) : reparsed.body)) {
 		throw Object.assign(new Error("Edited source changed the requested MDX structure"),
 			{ code: "MDX_STRUCTURE_MISMATCH" });
 	}

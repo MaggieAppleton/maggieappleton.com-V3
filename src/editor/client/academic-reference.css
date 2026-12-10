@@ -1,0 +1,200 @@
+/* <AcademicReference> in the editor, matching src/components/mdx/AcademicReference.astro. */
+.editor-academic-ref-node { display: inline; }
+/* Outranks the editor's prose link rule (#local-writing-editor .editor-body a). */
+#local-writing-editor .editor-body a.editor-academic-ref,
+.editor-academic-ref {
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font: inherit;
+	line-height: inherit;
+	position: relative;
+	white-space: nowrap;
+	color: var(--color-bright-crimson);
+	text-decoration: none;
+	border-radius: 2px;
+}
+.editor-academic-ref span {
+	display: inline-block;
+	white-space: normal;
+	transition: all 0.5s cubic-bezier(0.2, 1, 0.8, 1);
+}
+.editor-academic-ref:hover span { transform: translate3d(0, -1px, 0); color: var(--color-bright-crimson); }
+.editor-academic-ref svg { position: relative; top: 2px; flex: none; }
+.editor-academic-ref:focus-visible { outline: 2px solid var(--color-sea-blue); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) {
+	.editor-academic-ref span { transition: none; }
+}
+
+/* The hover card: the site's .tooltip-content */
+.editor-academic-preview { padding: var(--space-3xs); padding-right: 0; }
+.tippy-box[data-theme~="custom"] .editor-academic-preview-title {
+	display: inline-flex;
+	gap: 12px;
+	margin-bottom: var(--space-2xs);
+	/* The tooltip theme's sans type wins on the site too. */
+	color: var(--color-dark-crimson);
+	font-weight: 400;
+	text-decoration: none;
+	transition: color 0.2s ease-in-out;
+}
+.tippy-box[data-theme~="custom"] .editor-academic-preview-title:hover { color: var(--color-bright-crimson); }
+.editor-academic-preview-title svg { flex-shrink: 0; position: relative; top: 8px; right: 8px; }
+.tippy-box[data-theme~="custom"] .editor-academic-preview-byline { color: var(--color-gray-600); }
+.tippy-box[data-theme~="custom"] .editor-academic-preview-byline .editor-academic-preview-dot {
+	margin: 0 6px;
+	color: var(--color-gray-400);
+	font-size: calc(var(--font-size-xs) / 1.1);
+}
+.editor-academic-preview-abstract { margin-top: var(--space-s); }
+.tippy-box[data-theme~="custom"] .editor-academic-preview-abstract > span {
+	color: var(--color-bright-crimson);
+	text-transform: uppercase;
+	font-size: calc(var(--font-size-xs) / 1.1);
+	letter-spacing: 0.04rem;
+	font-weight: 500;
+}
+.editor-academic-preview-abstract-text {
+	max-height: 200px;
+	overflow-y: auto;
+	padding-right: 12px;
+	margin-top: var(--space-3xs);
+	line-height: var(--leading-base);
+}
+
+/* MDXEditor's popup container swaps --font-body for system-ui; keep the site's serif. */
+:root { --academic-site-font-body: var(--font-body); }
+
+/* The citation inspector, in the Writing Assist popover palette. */
+.academic-inspector {
+	box-sizing: border-box;
+	z-index: 60;
+	width: min(400px, calc(100vw - 24px));
+	max-height: min(640px, var(--radix-popover-content-available-height, calc(100vh - 24px)));
+	overflow-y: auto;
+	padding: 14px 16px 16px;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--border-radius-lg);
+	background: var(--color-white);
+	box-shadow: 0 2px 5px rgb(40 20 10 / 8%), 0 14px 34px rgb(40 20 10 / 14%);
+	color: var(--color-black);
+	font: 500 var(--font-size-xs) / var(--leading-base) var(--font-sans);
+	animation: academic-inspector-enter 160ms var(--ease-out, ease-out);
+}
+@keyframes academic-inspector-enter { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .academic-inspector { animation: none; } }
+.academic-inspector-error { margin: 10px 0 0; }
+
+.academic-form { display: grid; gap: 12px; margin: 0; font: 500 13px / 1.35 var(--font-sans); }
+.academic-form-heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 2px;
+	color: var(--color-black);
+	font-weight: 700;
+	font-size: 14px;
+}
+.academic-form-heading-icon { display: grid; place-items: center; color: var(--color-bright-crimson); }
+.academic-form-open {
+	display: grid;
+	width: 28px;
+	height: 28px;
+	margin-left: auto;
+	place-items: center;
+	border-radius: var(--border-radius-base);
+	color: var(--color-gray-600);
+}
+.academic-form-open:hover { background: var(--color-cream); color: var(--color-bright-crimson); }
+.academic-form-field { display: grid; min-width: 0; gap: 5px; }
+.academic-form-field label {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	color: var(--color-gray-600);
+	font: 600 12px / 1.25 var(--font-sans);
+}
+.academic-form-optional { color: var(--color-gray-400); font-weight: 500; }
+.academic-form-field :is(input, textarea) {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	padding: 7px 10px;
+	border: 1px solid var(--color-gray-300);
+	border-radius: var(--border-radius-base);
+	background: var(--color-light-cream);
+	color: var(--color-black);
+	font: 400 13px / 1.35 var(--font-sans);
+	transition: border-color 120ms ease, background-color 120ms ease;
+}
+.academic-form-field input { height: 34px; }
+.academic-form-field textarea { min-height: 64px; max-height: 180px; resize: vertical; }
+.academic-form-field[data-field="label"] input {
+	color: var(--color-bright-crimson);
+	font: 400 15px / 1.3 var(--academic-site-font-body);
+}
+.academic-form-field[data-field="title"] input { font: 400 14px / 1.3 var(--academic-site-font-body); }
+.academic-form-field :is(input, textarea)::placeholder { color: var(--color-gray-400); }
+.academic-form-field :is(input, textarea):hover { border-color: var(--color-gray-400); }
+.academic-form-field :is(input, textarea):focus { outline: none; border-color: var(--color-bright-crimson); background: var(--color-white); }
+.academic-form-field :is(input, textarea):focus-visible {
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-bright-crimson) 16%, transparent);
+}
+.academic-form-field [aria-invalid="true"] { border-color: var(--color-crimson); }
+.academic-form-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 10px; }
+.academic-form-link-row { display: flex; gap: 6px; }
+.academic-form-link-row input { flex: 1 1 auto; }
+.academic-form-error { margin: 0; color: var(--color-crimson); font-size: 12px; font-weight: 500; }
+.academic-form-note { margin: 0; color: var(--color-gray-600); font-size: 12px; font-weight: 500; }
+
+.academic-form button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--color-gray-300);
+	border-radius: 99px;
+	background: var(--color-white);
+	color: var(--color-black);
+	font: 500 12px / 1 var(--font-sans);
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.academic-form button:hover:not(:disabled) { background: var(--color-cream); }
+.academic-form button:disabled { color: var(--color-gray-400); cursor: not-allowed; }
+.academic-form button:focus-visible,
+.academic-form-open:focus-visible { outline: 2px solid var(--color-sea-blue); outline-offset: 2px; }
+.academic-form .academic-form-fetch { flex: none; min-height: 34px; border-radius: var(--border-radius-base); }
+.academic-form .academic-form-fetch:not(:disabled) { color: var(--color-bright-crimson); }
+.academic-form-spinner { animation: academic-form-spin 1s linear infinite; }
+@keyframes academic-form-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .academic-form-spinner { animation: none; } }
+.academic-form .academic-form-primary {
+	border-color: var(--color-black);
+	background: var(--color-black);
+	color: var(--color-white);
+}
+.academic-form .academic-form-primary:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--color-black) 84%, var(--color-white));
+}
+.academic-form .academic-form-danger { color: var(--color-crimson); }
+.academic-form .academic-form-danger:hover:not(:disabled) {
+	border-color: color-mix(in srgb, var(--color-crimson) 40%, var(--color-white));
+	background: color-mix(in srgb, var(--color-crimson) 8%, var(--color-white));
+}
+.academic-form-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 4px;
+	padding-top: 12px;
+	border-top: 1px solid var(--color-gray-100);
+}
+.academic-form-remove, .academic-form-submit { display: flex; gap: 6px; }
+.academic-form-submit { margin-left: auto; }

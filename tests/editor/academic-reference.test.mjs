@@ -1,0 +1,266 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { $createParagraphNode, $createRangeSelection, $createTextNode, $getRoot, $setSelection, createEditor } from "lexical";
+
+import { createSourceDocument, serializeSourceDocument } from "../../src/editor/source/document.mjs";
+import { isProtected } from "../../src/editor/source/source-ledger.mjs";
+import {
+	academicReferenceFields,
+	academicReferenceMdast,
+	attributeSource,
+	displayFields,
+	formatAuthorList,
+	isEditableAcademicReference,
+	mergeAcademicEdit,
+	normalizeAcademicInput,
+	serializeAcademicReference,
+	suggestAcademicLabel,
+	validateAcademicFields,
+} from "../../src/editor/source/academic-reference.mjs";
+import {
+	$citationAtCaret,
+	$createAcademicReferenceNode,
+	$deleteAcademicReference,
+	$isAcademicReferenceNode,
+	$unwrapAcademicReference,
+	AcademicReferenceNode,
+} from "../../src/editor/client/mdx-adapter/academic-reference-node.mjs";
+import { assertPermittedSourceChange } from "../../src/editor/server/validate-document.mjs";
+
+const IMPORT = 'import AcademicReference from "../../components/mdx/AcademicReference.astro";';
+const frontmatter = ["---", 'title: "Example"', "type: note", 'startDate: "2026-12-01"', 'updated: "2026-12-01"',
+	"growthStage: seedling", "---", ""].join("\n");
+const esterman = '<AcademicReference title="Models of sustained attention" href="https://doi.org/10.1016/j.copsyc.2019.03.005" year="2019" authors="Michael Esterman and David Rothlein">Esterman and Rothlein, 2019</AcademicReference>';
+// Maggie's older citations put the label on a continuation line.
+const flaxman = '<AcademicReference title="Morning sickness: a mechanism for protecting mother and embryo" href="https://pubmed.ncbi.nlm.nih.gov/10858967/" year="2000" authors="S M Flaxman, P W Sherman" abstract="Approximately two-thirds of women experience nausea.">Flaxman & Sherman,\n2000</AcademicReference>';
+const cited = `${frontmatter}\n${IMPORT}\nimport Spacer from "../../components/mdx/Spacer.astro";\n\nAttention ebbs and flows (${esterman}).\n\nAversions to some foods have a sensible basis\n(${flaxman}). The same goes for caffeine.\n`;
+
+function nodesMatching(node, predicate, result = []) {
+	if (predicate(node)) result.push(node);
+	for (const child of node.children ?? []) nodesMatching(child, predicate, result);
+	return result;
+}
+const citations = (body) => nodesMatching(body, (node) => node.name === "AcademicReference");
+
+test("authored string citations are editable; expression props, unknown props and formatted labels stay protected", () => {
+	const document = createSourceDocument(cited);
+	const [first, second] = citations(document.body);
+	assert.equal(isEditableAcademicReference(first), true);
+	assert.equal(isProtected(first), false);
+	assert.deepEqual(academicReferenceFields(second), {
+		label: "Flaxman & Sherman,\n2000", title: "Morning sickness: a mechanism for protecting mother and embryo",
+		href: "https://pubmed.ncbi.nlm.nih.gov/10858967/", year: "2000", authors: "S M Flaxman, P W Sherman",
+		abstract: "Approximately two-thirds of women experience nausea.",
+	});
+	for (const source of [
+		`<AcademicReference title="T" href="https://a.example" year={2020} authors="A">A, 2020</AcademicReference>`,
+		`<AcademicReference title="T" href="https://a.example" year="2020" authors="A" note="x">A, 2020</AcademicReference>`,
+		`<AcademicReference title="T" href="https://a.example" year="2020" authors="A">*A*, 2020</AcademicReference>`,
+		`<AcademicReference title="T" href="https://a.example" year="2020" authors="A" />`,
+		`<AcademicReference title="T" year="2020" authors="A">A, 2020</AcademicReference>`,
+	]) {
+		const [node] = citations(createSourceDocument(`${frontmatter}\nText ${source} here.\n`).body);
+		assert.equal(isEditableAcademicReference(node), false, source);
+		assert.equal(isProtected(node), true, source);
+	}
+});
+
+test("every authored citation in the garden is editable and re-serializes byte-for-byte", async () => {
+	const { readFile } = await import("node:fs/promises");
+	const files = ["notes/agent-time-human-time.mdx", "essays/lodestone.mdx", "essays/ai-enlightenment.mdx",
+		"essays/growing-a-human.mdx", "notes/birth-probability.mdx"];
+	let count = 0;
+	for (const file of files) {
+		const source = await readFile(new URL(`../../src/content/${file}`, import.meta.url), "utf8");
+		const document = createSourceDocument(source);
+		for (const node of citations(document.body)) {
+			count++;
+			assert.equal(isEditableAcademicReference(node), true, file);
+			assert.equal(serializeAcademicReference(node),
+				source.slice(node.position.start.offset, node.position.end.offset), file);
+		}
+		assert.equal(serializeSourceDocument(document), source, file);
+	}
+	assert.ok(count >= 17);
+});
+
+test("editing one citation rewrites only that element and keeps others byte-for-byte", () => {
+	const document = createSourceDocument(cited);
+	const body = structuredClone(document.body);
+	const [first, second] = citations(body);
+	const fields = mergeAcademicEdit(academicReferenceFields(first), {
+		...displayFields(academicReferenceFields(first)), label: "Esterman & Rothlein, 2019", year: "2020" });
+	Object.assign(first, academicReferenceMdast(fields, first), { data: first.data });
+	const result = serializeSourceDocument(document, { body });
+	assert.equal(result, cited.replace(esterman, esterman.replace('year="2019"', 'year="2020"')
+		.replace(">Esterman and Rothlein, 2019<", ">Esterman & Rothlein, 2019<")));
+	assert.ok(result.includes(flaxman));
+	assert.ok(isEditableAcademicReference(second));
+});
+
+test("untouched raw fields survive an edit to another field, including a multi-line label", () => {
+	const [, second] = citations(createSourceDocument(cited).body);
+	const raw = academicReferenceFields(second);
+	const shown = displayFields(raw);
+	assert.equal(shown.label, "Flaxman & Sherman, 2000");
+	const next = mergeAcademicEdit(raw, { ...shown, title: "Morning sickness" });
+	assert.equal(next.label, "Flaxman & Sherman,\n2000");
+	assert.equal(next.title, "Morning sickness");
+	assert.equal(mergeAcademicEdit(raw, { ...shown, label: "Flaxman and Sherman, 2000" }).label, "Flaxman and Sherman, 2000");
+});
+
+test("attribute and label escaping round-trips quotes, entities, braces and Markdown", () => {
+	assert.equal(attributeSource("title", 'Plain "quoted" title'), `title='Plain "quoted" title'`);
+	assert.equal(attributeSource("title", `Both "double" and 'single'`), `title="Both &quot;double&quot; and 'single'"`);
+	assert.equal(attributeSource("href", "https://a.example/?a=1&b=2"), 'href="https://a.example/?a=1&b=2"');
+	assert.equal(attributeSource("abstract", "Literal &amp; and &#169; stay literal"),
+		'abstract="Literal &amp;amp; and &amp;#169; stay literal"');
+	const fields = { label: "Lee *et al.*, {2025} <b>", title: `Both "double" and 'single' {braces} <tags> & &amp;`,
+		href: "https://a.example/?a=1&b=2", year: "2025", authors: "H Lee, A Sarkar, et al.", abstract: "Line one\nline two" };
+	const source = `${frontmatter}\n${IMPORT}\n\nIntro.\n`;
+	const document = createSourceDocument(source);
+	const body = structuredClone(document.body);
+	const paragraph = body.children.at(-1);
+	paragraph.children.push({ type: "text", value: " See " }, academicReferenceMdast(fields));
+	const result = serializeSourceDocument(document, { body });
+	const [node] = citations(createSourceDocument(result).body);
+	assert.deepEqual(academicReferenceFields(node), fields);
+	assert.match(result, /Intro\. See <AcademicReference title="Both &quot;double&quot; and 'single' \{braces\} <tags> & &amp;amp;"/);
+});
+
+test("a document's first citation gains the import after its last import, matching its relative path", () => {
+	const source = `${frontmatter}\nimport Spacer from "../../../components/mdx/Spacer.astro";\n\nSustained attention ebbs and flows.\n`;
+	const document = createSourceDocument(source);
+	const body = structuredClone(document.body);
+	const paragraph = body.children.at(-1);
+	paragraph.children = [{ type: "text", value: "Sustained attention ebbs and flows " },
+		academicReferenceMdast({ label: "Esterman and Rothlein, 2019", title: "Models of sustained attention",
+			href: "https://doi.org/10.1016/j.copsyc.2019.03.005", year: "2019", authors: "Michael Esterman and David Rothlein" }),
+		{ type: "text", value: "." }];
+	assert.equal(serializeSourceDocument(document, { body }), `${frontmatter}\nimport Spacer from "../../../components/mdx/Spacer.astro";\nimport AcademicReference from "../../../components/mdx/AcademicReference.astro";\n\nSustained attention ebbs and flows ${esterman}.\n`);
+});
+
+test("without imports, the citation import goes right after the frontmatter; existing imports are not repeated", () => {
+	const source = `${frontmatter}\nPlain prose.\n`;
+	const document = createSourceDocument(source);
+	const body = structuredClone(document.body);
+	body.children[0].children.push({ type: "text", value: " " }, academicReferenceMdast({ label: "Lee, 2025", title: "T",
+		href: "https://a.example", year: "2025", authors: "H Lee" }));
+	const result = serializeSourceDocument(document, { body });
+	assert.equal(result, `${frontmatter}\n${IMPORT}\n\nPlain prose. <AcademicReference title="T" href="https://a.example" year="2025" authors="H Lee">Lee, 2025</AcademicReference>\n`);
+
+	const already = createSourceDocument(cited);
+	const again = structuredClone(already.body);
+	again.children.at(-1).children.push({ type: "text", value: " " }, academicReferenceMdast({ label: "Lee, 2025", title: "T",
+		href: "https://a.example", year: "2025", authors: "H Lee" }));
+	assert.equal(serializeSourceDocument(already, { body: again }).split(IMPORT).length, 2);
+});
+
+test("the save validator accepts the added citation import but no other ESM change", async () => {
+	const original = `${frontmatter}\nPlain prose.\n`;
+	const candidate = `${frontmatter}\n${IMPORT}\n\nPlain prose. <AcademicReference title="T" href="https://a.example" year="2025" authors="H Lee">Lee, 2025</AcademicReference>\n`;
+	await assertPermittedSourceChange({ originalSource: original, candidateSource: candidate, record: { collection: "notes" } });
+	await assert.rejects(assertPermittedSourceChange({ originalSource: original,
+		candidateSource: candidate.replace(IMPORT, `${IMPORT}\nimport Other from "./Other.astro";`), record: { collection: "notes" } }),
+	/Protected MDX source changed/);
+	// Editing an authored citation's props is a permitted writing change now.
+	await assertPermittedSourceChange({ originalSource: cited,
+		candidateSource: cited.replace('year="2019"', 'year="2020"'), record: { collection: "notes" } });
+});
+
+test("label suggestions follow Maggie's Author, Year style", () => {
+	assert.equal(suggestAcademicLabel({ authors: "Michael Esterman and David Rothlein", year: "2019" }), "Esterman and Rothlein, 2019");
+	assert.equal(suggestAcademicLabel({ authorList: ["Hans P A Van Dongen", "Greg Maislin", "Janet Mullington"], year: "2003-03-15" }),
+		"Van Dongen et al., 2003");
+	assert.equal(suggestAcademicLabel({ authors: "S M Flaxman, P W Sherman", year: "2000" }), "Flaxman and Sherman, 2000");
+	assert.equal(suggestAcademicLabel({ authors: "Stephen Tong, Anupinder Kaur, et al.", year: "2008" }), "Tong et al., 2008");
+	assert.equal(suggestAcademicLabel({ authors: "M Gerlich", year: "2025" }), "Gerlich, 2025");
+	assert.equal(suggestAcademicLabel({ authorList: ["Esterman, Michael"], year: "" }), "Esterman");
+	assert.equal(formatAuthorList(["A One", "B Two", "C Three", "D Four", "E Five"]), "A One, B Two, et al.");
+});
+
+test("DOI and URL input normalizes, and required fields are validated", () => {
+	assert.equal(normalizeAcademicInput("10.1016/j.copsyc.2019.03.005"), "https://doi.org/10.1016/j.copsyc.2019.03.005");
+	assert.equal(normalizeAcademicInput("doi: 10.1073/pnas.1102001108"), "https://doi.org/10.1073/pnas.1102001108");
+	assert.equal(normalizeAcademicInput("https://arxiv.org/abs/2404.04516"), "https://arxiv.org/abs/2404.04516");
+	assert.equal(normalizeAcademicInput("javascript:alert(1)"), null);
+	assert.deepEqual(Object.keys(validateAcademicFields({ label: " ", title: "", authors: "", year: "", href: "ftp://x" })).sort(),
+		["authors", "href", "label", "title", "year"]);
+	assert.deepEqual(validateAcademicFields({ label: "A, 2020", title: "T", authors: "A", year: "2020", href: "https://a.example" }), {});
+});
+
+function lexicalEditor() {
+	return createEditor({ namespace: "academic-test", nodes: [AcademicReferenceNode], onError: (error) => { throw error; } });
+}
+
+const fields = { label: "Esterman and Rothlein, 2019", title: "Models of sustained attention",
+	href: "https://doi.org/10.1016/j.copsyc.2019.03.005", year: "2019", authors: "Michael Esterman and David Rothlein", abstract: "" };
+
+function paragraphWith(editor, before, after) {
+	let key;
+	editor.update(() => {
+		const node = $createAcademicReferenceNode(fields);
+		key = node.getKey();
+		$getRoot().clear().append($createParagraphNode().append($createTextNode(before), node, $createTextNode(after)));
+	}, { discrete: true });
+	return key;
+}
+
+const text = (editor) => editor.getEditorState().read(() => $getRoot().getTextContent());
+
+test("unwrapping keeps the inline citation text in place", () => {
+	const editor = lexicalEditor();
+	const key = paragraphWith(editor, "Attention ebbs (", ").");
+	editor.update(() => assert.equal($unwrapAcademicReference(key), true), { discrete: true });
+	assert.equal(text(editor), "Attention ebbs (Esterman and Rothlein, 2019).");
+	editor.getEditorState().read(() => assert.equal($getRoot().getAllTextNodes().some($isAcademicReferenceNode), false));
+});
+
+test("deleting removes the citation and the parentheses that held only it", () => {
+	const editor = lexicalEditor();
+	const key = paragraphWith(editor, "Attention ebbs (", ").");
+	editor.update(() => assert.equal($deleteAcademicReference(key), true), { discrete: true });
+	assert.equal(text(editor), "Attention ebbs.");
+	const other = paragraphWith(editor, "As shown by ", " in detail.");
+	editor.update(() => $deleteAcademicReference(other), { discrete: true });
+	assert.equal(text(editor), "As shown by in detail.");
+});
+
+test("an untouched node exports its authored mdast; an edited one exports the new fields in authored order", () => {
+	const [, second] = citations(createSourceDocument(cited).body);
+	const editor = lexicalEditor();
+	let exported;
+	let edited;
+	editor.update(() => {
+		const original = structuredClone(second);
+		delete original.position;
+		const node = $createAcademicReferenceNode(academicReferenceFields(second), original, "source-9");
+		$getRoot().append($createParagraphNode().append(node));
+		exported = node.exportMdast();
+		node.setFields({ ...node.getFields(), abstract: "" });
+		edited = node.exportMdast();
+	}, { discrete: true });
+	assert.equal(exported.children[0].value, "Flaxman & Sherman,\n2000");
+	assert.deepEqual(exported.attributes.map((attribute) => attribute.name), ["title", "href", "year", "authors", "abstract"]);
+	assert.deepEqual(edited.attributes.map((attribute) => attribute.name), ["title", "href", "year", "authors"]);
+});
+
+test("a citation added at the caret goes in parentheses; selected text becomes the citation", () => {
+	const editor = lexicalEditor();
+	const insertAt = (before, after, selected = "") => {
+		editor.update(() => {
+			const textNode = $createTextNode(before + selected + after);
+			$getRoot().clear().append($createParagraphNode().append(textNode));
+			const selection = $createRangeSelection();
+			selection.anchor.set(textNode.getKey(), before.length, "text");
+			selection.focus.set(textNode.getKey(), before.length + selected.length, "text");
+			$setSelection(selection);
+			selection.insertNodes($citationAtCaret(selection, $createAcademicReferenceNode(fields)));
+		}, { discrete: true });
+		return text(editor);
+	};
+	assert.equal(insertAt("over a fortnight", "."), "over a fortnight (Esterman and Rothlein, 2019).");
+	assert.equal(insertAt("over a fortnight ", "."), "over a fortnight (Esterman and Rothlein, 2019).");
+	assert.equal(insertAt("the task (", ")."), "the task (Esterman and Rothlein, 2019).");
+	assert.equal(insertAt("shown by ", " here.", "these authors"), "shown by Esterman and Rothlein, 2019 here.");
+});

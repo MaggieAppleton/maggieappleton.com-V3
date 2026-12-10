@@ -5,6 +5,7 @@ import "@mdxeditor/editor/style.css";
 import { createEditorAdapter } from "./mdx-adapter/editor-adapter.mjs";
 import { createRecoveryAdapter } from "./mdx-adapter/recovery-adapter.mjs";
 import { RenderedRegionContext } from "./mdx-adapter/protected-node.mjs";
+import { AcademicLookupContext } from "./mdx-adapter/academic-reference-plugin.mjs";
 import { createEditorSession } from "./session.mjs";
 import { createSourceDocument } from "../source/document.mjs";
 import { mergeSources } from "../source/merge.mjs";
@@ -23,6 +24,7 @@ import { useAssistWorkspace } from "../assist/client/useAssistWorkspace.mjs";
 import "tippy.js/dist/tippy.css";
 import "../../components/mdx/tooltip-theme.css";
 import "./writing-editor.css";
+import "./academic-reference.css";
 import "../assist/client/assist.css";
 import "../assist/client/word-finder.css";
 
@@ -499,6 +501,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 			}, onAcceptDisk: acceptDisk, onKeepMine: keepMine, onRetry: () => session.retry(),
 			sourceForBackup: browserCopy,
 			onBackupPrepared: (source) => { externalBackupRef.current = source; } }),
+		React.createElement(AcademicLookupContext.Provider, { value: assist.academicLookup },
 		React.createElement(MDXEditor, {
 			key: adapterState.key,
 			ref: editorRef,
@@ -516,7 +519,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 				engineSnapshot: editorRef.current?.getMarkdown(), metadataPatch: metadata, error: failure,
 			}),
 		}),
-		assist.surface,
+		assist.surface),
 	);
 }
 

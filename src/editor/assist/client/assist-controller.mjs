@@ -1,4 +1,6 @@
-import { $createRangeSelection, $getNodeByKey, $getRoot, $isTextNode, $setSelection } from "lexical";
+import { $createRangeSelection, $createTextNode, $getNodeByKey, $getRoot, $isTextNode, $setSelection } from "lexical";
+import { validateAcademicFields } from "../../source/academic-reference.mjs";
+import { $createAcademicReferenceNode } from "../../client/mdx-adapter/academic-reference-node.mjs";
 import { $toggleLink } from "@lexical/link";
 import { createAnnotationStore } from "./annotation-store.mjs";
 import { validateClichePhrase } from "./check-phrase.mjs";
@@ -320,6 +322,33 @@ export function createAssistController({ editor, wrapper, transport, documentId,
 					|| selection.focus.key !== latest.points.end.key || selection.focus.offset !== latest.points.end.offset
 					|| httpUrl(url) !== destination) return;
 				$toggleLink(destination);
+				inserted = true;
+			}, { discrete: true });
+			return inserted;
+		},
+		/** Cite the claim with " (<AcademicReference>Author, Year</AcademicReference>)" just after it. */
+		insertAcademicReference(annotation, claim, fields) {
+			if (!fields || Object.keys(validateAcademicFields(fields)).length) return false;
+			const initial = currentCitation(model.getSnapshot(), annotation, claim);
+			if (!initial || currentSelectionText({ sentenceId: initial.current.target.sentenceId,
+				start: claim.start, end: claim.end }) !== claim.text) return false;
+			let inserted = false;
+			editor.update(() => {
+				const latest = currentCitation(buildSentenceSnapshot($getRoot()), annotation, claim);
+				if (!latest) return;
+				const span = $createRangeSelection();
+				span.anchor.set(latest.points.start.key, latest.points.start.offset, "text");
+				span.focus.set(latest.points.end.key, latest.points.end.offset, "text");
+				if (!plainTextSelection(span) || span.getTextContent() !== claim.text) return;
+				const caret = $createRangeSelection();
+				caret.anchor.set(latest.points.end.key, latest.points.end.offset, "text");
+				caret.focus.set(latest.points.end.key, latest.points.end.offset, "text");
+				$setSelection(caret);
+				const citation = $createAcademicReferenceNode({
+					label: fields.label, title: fields.title, href: fields.href,
+					year: fields.year, authors: fields.authors, abstract: fields.abstract ?? "",
+				});
+				caret.insertNodes([$createTextNode(" ("), citation, $createTextNode(")")]);
 				inserted = true;
 			}, { discrete: true });
 			return inserted;

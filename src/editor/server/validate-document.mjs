@@ -9,6 +9,7 @@ import { componentShell } from "../source/jsx-shell.mjs";
 import { isProtected } from "../source/source-ledger.mjs";
 import { isWritingComponent } from "../source/writing-components.mjs";
 import { FOOTNOTE, FOOTNOTE_CLOSING, footnoteIdsInSource, isNewFootnoteOpening } from "../source/footnotes.mjs";
+import { hasAcademicImport, withoutAddedAcademicImport } from "../source/academic-reference.mjs";
 import { EditorServiceError } from "./errors.mjs";
 
 const DATE_FIELDS = new Set(["updated", "startDate"]);
@@ -26,11 +27,17 @@ function invalid(message) {
 }
 
 
-function protectedSource(document) {
+function protectedSource(document, { ignoreAddedAcademicImport = false } = {}) {
 	const regions = [];
 	function visit(node) {
 		if (isProtected(node)) {
-			regions.push([node.type, document.source.slice(node.position.start.offset, node.position.end.offset)]);
+			let text = document.source.slice(node.position.start.offset, node.position.end.offset);
+			// The editor adds this one import when a document gains its first citation.
+			if (ignoreAddedAcademicImport && node.type === "mdxjsEsm") {
+				text = withoutAddedAcademicImport(text);
+				if (!text.trim()) return;
+			}
+			regions.push([node.type, text]);
 			return;
 		}
 		for (const child of node.children ?? []) visit(child);
@@ -121,7 +128,9 @@ export async function assertPermittedSourceChange({ originalSource, candidateSou
 	if (expectedFrontmatter.slice(0, expectedEnd) !== candidateSource.slice(0, candidateEnd)) {
 		invalid("Frontmatter syntax outside the editable fields changed");
 	}
-	if (JSON.stringify(protectedSource(original)) !== JSON.stringify(protectedSource(candidate))) {
+	const ignoreAddedAcademicImport = !hasAcademicImport(originalSource) && hasAcademicImport(candidateSource);
+	if (JSON.stringify(protectedSource(original))
+		!== JSON.stringify(protectedSource(candidate, { ignoreAddedAcademicImport }))) {
 		invalid("Protected MDX source changed");
 	}
 	assertComponentWrappers(componentWrappers(original), componentWrappers(candidate));

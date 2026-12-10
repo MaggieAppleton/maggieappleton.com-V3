@@ -38,7 +38,7 @@ test("citation card renders claim quotes, source guidance, and two verified sour
 	assert.equal((html.match(/aria-label="Open source"/g) ?? []).length, 2, "shows at most two icon-only source links");
 	assert.equal((html.match(/class="wa-citation-action wa-citation-open"[^>]*><svg/g) ?? []).length, 2,
 		"source links render the external-link icon");
-	assert.equal((html.match(/Insert citation/g) ?? []).length, 2);
+	assert.equal((html.match(/Insert link/g) ?? []).length, 2);
 	assert.match(html, /aria-label="Find other sources for “The first claim is exact\.”"/);
 	assert.match(html, /aria-label="Find sources for “The second claim is exact\.”"/);
 	assert.equal((html.match(/class="wa-citation-find"[^>]*><svg/g) ?? []).length, 2,
@@ -70,4 +70,34 @@ test("citation card keeps extraction and per-claim source states local", () => {
 	assert.doesNotMatch(stale, /wa-citation-stale-tooltip/);
 	assert.match(stale, /class="visually-hidden" role="alert">The sentence changed\./);
 	assert.doesNotMatch(stale, /class="wa-citation-notice"/);
+});
+
+test("each source offers Insert Academic Reference and Insert link; scholarly sources lead with the reference", () => {
+	const academic = { title: "Models of sustained attention", authors: "Michael Esterman and David Rothlein",
+		authorList: ["Michael Esterman", "David Rothlein"], year: "2019", abstract: "Attention fluctuates.", scholarly: true };
+	const html = renderToStaticMarkup(React.createElement(ChecksPopover, {
+		pinned: { annotation }, onFindSources() {}, onInsertCitation() {}, onInsertAcademicReference() {},
+		citation: { status: "ready", claims, results: { "0:25": { status: "ready", sources: [
+			{ title: "Paper", publisher: "Journal", url: "https://doi.org/10.1/x", passage: "p", match: "supported", academic },
+			{ title: "Blog post", publisher: "Blog", url: "https://blog.example/post", passage: "q", match: "supported" },
+		] } } },
+	}));
+	assert.equal((html.match(/Insert Academic Reference/g) ?? []).length, 2);
+	assert.equal((html.match(/Insert link/g) ?? []).length, 2);
+	assert.match(html, /Michael Esterman and David Rothlein • 2019/);
+	assert.match(html, /class="wa-citation-action wa-citation-academic wa-citation-primary"/,
+		"a paper's Academic Reference button is the primary action");
+	assert.match(html, /class="wa-citation-action wa-citation-insert wa-citation-primary"/,
+		"a plain web page keeps the link as its primary action");
+});
+
+test("the Academic Reference draft suggests an Author, Year label from the source metadata", async () => {
+	const { academicDraft } = await import("../../src/editor/assist/client/popover/CitationPopover.mjs");
+	assert.deepEqual(academicDraft({ title: "Page title", url: "https://doi.org/10.1/x", academic: {
+		title: "Models of sustained attention", authors: "Michael Esterman and David Rothlein",
+		authorList: ["Michael Esterman", "David Rothlein"], year: "2019", abstract: "A." } }), {
+		label: "Esterman and Rothlein, 2019", title: "Models of sustained attention",
+		authors: "Michael Esterman and David Rothlein", year: "2019", href: "https://doi.org/10.1/x", abstract: "A." });
+	assert.deepEqual(academicDraft({ title: "A blog post", url: "https://blog.example/post" }), {
+		label: "", title: "A blog post", authors: "", year: "", href: "https://blog.example/post", abstract: "" });
 });

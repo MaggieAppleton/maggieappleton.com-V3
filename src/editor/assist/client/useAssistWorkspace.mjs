@@ -46,6 +46,7 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 	const [roleAnnouncement, setRoleAnnouncement] = useState("");
 	const assistPlugin = useMemo(() => createAssistPlugin(setLexicalEditor), []);
 	const assistTransport = useMemo(() => createAssistTransport({ boot }), [boot]);
+	const academicLookup = useMemo(() => (url, options) => assistTransport.academicMetadata(url, options), [assistTransport]);
 	const title = useMemo(() => createSourceDocument(boot.document.source).metadata.title ?? "Untitled", [boot]);
 	useEffect(() => {
 		let active = true;
@@ -186,6 +187,21 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 			results: { ...current[key].results, [claimKey]: { status: "error", sources: [] } },
 		} }))).finally(() => citationSearchPending.current.delete(requestKey));
 	};
+	const insertAcademicReference = (claim, source, fields) => {
+		const annotation = pinned?.annotation;
+		if (annotation?.kind !== "citation") return false;
+		const key = `${annotation.id}:${annotation.unitHash}`;
+		const saved = citationData[key];
+		const claimKey = `${claim.start}:${claim.end}`;
+		if (!saved?.results?.[claimKey]?.sources?.some((item) => item.url === source.url && item.passage === source.passage)
+			|| !assistController?.insertAcademicReference(annotation, { ...claim, sentence: saved.sentence }, fields)) {
+			setCitationData((current) => ({ ...current, [key]: { ...current[key],
+				notice: "The sentence changed. Search again before inserting a citation.", noticeClaimKey: claimKey } }));
+			return false;
+		}
+		setPinned(null);
+		return true;
+	};
 	const insertCitation = (claim, source) => {
 		const annotation = pinned?.annotation;
 		if (annotation?.kind !== "citation") return;
@@ -247,6 +263,7 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 	}
 	return {
 		plugin: assistPlugin,
+		academicLookup,
 		dock: {
 			assistOpen, onAssistToggle: setAssistOpen,
 			assistPanelProps: { config: assistStatus?.config, status: assistStatus,
@@ -255,8 +272,8 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 		surface: React.createElement(AssistSurface, {
 			lexicalEditor, assistController, assistStatus, assistTransport, title, chatSessions,
 			hover, setHover, pinned, setPinned, roleAnnouncement,
-			checkGenerated, citationData, findCitationSources, insertCitation, retryCitationExtraction,
-			openWordFinder, closeWordFinder,
+			checkGenerated, citationData, findCitationSources, insertCitation, insertAcademicReference,
+			retryCitationExtraction, openWordFinder, closeWordFinder,
 		}),
 	};
 }

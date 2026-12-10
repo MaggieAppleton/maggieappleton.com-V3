@@ -11,12 +11,14 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Button, ButtonGroup } from "./link-menu-controls.mjs";
+import { AcademicCapIcon } from "./academic-reference-node.mjs";
+import { openAcademicReferenceCreator } from "./academic-reference-plugin.mjs";
 import { WritingJsxNode } from "./writing-jsx-node.mjs";
 import { $quoteOf, $unwrapQuotes, $wrapInQuote } from "./quote-blocks.mjs";
 import { $footnoteBlocked, $isFootnoteNode } from "./footnotes.mjs";
 
 const h = React.createElement;
-const MENU_WIDTH = 300;
+const MENU_WIDTH = 336;
 const MENU_HEIGHT = 44;
 const EDGE = 12;
 
@@ -283,6 +285,9 @@ function SelectionMenu({ insertFootnote }) {
 		: [button("Bold", TextB, menu.bold, () => applyFormat("bold")),
 		button("Italic", TextItalic, menu.italic, () => applyFormat("italic")),
 		button("Link", LinkSimple, false, () => { setMenu(null); openLink(); }, false),
+		button("Citation", AcademicCapIcon, false, () => {
+			if (openAcademicReferenceCreator(editor)) setMenu(null);
+		}, false),
 		button("Heading 1", TextHOne, menu.heading === "h1", () => toggleHeading("h1"), true, menu.headingDisabled),
 		button("Heading 2", TextHTwo, menu.heading === "h2", () => toggleHeading("h2"), true, menu.headingDisabled),
 		button("Heading 3", TextHThree, menu.heading === "h3", () => toggleHeading("h3"), true, menu.headingDisabled),

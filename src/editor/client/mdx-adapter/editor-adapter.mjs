@@ -17,6 +17,8 @@ import { createSelectionMenuPlugin } from "./selection-menu.mjs";
 import { createQuoteBackspacePlugin } from "./quote-blocks.mjs";
 import { createFootnotePlugin } from "./footnotes.mjs";
 import { createWikiLinkPickerPlugin } from "./wiki-link-picker.mjs";
+import { createAcademicReferencePlugin } from "./academic-reference-plugin.mjs";
+import { AcademicReferenceNode } from "./academic-reference-node.mjs";
 
 /** One production adapter for the live page and the actual-engine corpus harness. */
 export function createEditorAdapter({ source, renderedRoot = null, renderedRegistry = null,
@@ -131,6 +133,7 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 			markdownShortcutPlugin(),
 			createWritingJsxPlugin(identity.owners, registry?.talkLayouts?.forSource(sourceDocument)),
 			createProtectedPlugin(sourceDocument, identity.owners),
+			createAcademicReferencePlugin(identity.owners),
 			wiki.plugin,
 			createListTabKeysPlugin(),
 			createInlineCodeKeyPlugin(),
@@ -142,7 +145,8 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 			createWikiLinkPickerPlugin(),
 			identity.plugin,
 		],
-		additionalLexicalNodes: [WritingJsxNode, ProtectedNode, DropCapTextNode, WikiLinkTextNode, LiteralWikiTextNode],
+		additionalLexicalNodes: [WritingJsxNode, ProtectedNode, DropCapTextNode, WikiLinkTextNode, LiteralWikiTextNode,
+			AcademicReferenceNode],
 		captureBaseline,
 		baselineReady: () => baseline.size > 0,
 		exportBody,

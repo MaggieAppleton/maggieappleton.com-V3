@@ -413,7 +413,7 @@
 	position: fixed;
 	z-index: 55;
 	box-sizing: border-box;
-	width: min(300px, calc(100vw - 24px));
+	width: min(336px, calc(100vw - 24px));
 	padding: 4px;
 	border: 1px solid #343841;
 	border-radius: 9px;
@@ -421,7 +421,7 @@
 	box-shadow: 0 2px 5px rgb(0 0 0 / 18%), 0 12px 28px rgb(0 0 0 / 20%);
 }
 #local-writing-editor .local-selection-menu:has(.wa-word-finder-trigger) {
-	width: min(432px, calc(100vw - 24px));
+	width: min(468px, calc(100vw - 24px));
 }
 #local-writing-editor .local-selection-menu.local-selection-menu-caret { width: auto; }
 #local-writing-editor .local-selection-menu-caret .local-selection-word-finder { display: none; }

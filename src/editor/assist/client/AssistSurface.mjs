@@ -60,7 +60,7 @@ function checkContext(controller, annotation) {
 export function AssistSurface({
 	lexicalEditor, assistController, assistStatus, assistTransport, title, chatSessions,
 	hover, setHover, pinned, setPinned, roleAnnouncement,
-	checkGenerated, citationData, findCitationSources, insertCitation, retryCitationExtraction,
+	checkGenerated, citationData, findCitationSources, insertCitation, insertAcademicReference, retryCitationExtraction,
 	openWordFinder, closeWordFinder,
 }) {
 	return React.createElement(React.Fragment, null,
@@ -116,6 +116,7 @@ export function AssistSurface({
 			pinned, generated: checkGenerated[`${pinned.annotation.id}:${pinned.annotation.unitHash}`],
 			citation: citationData[`${pinned.annotation.id}:${pinned.annotation.unitHash}`],
 			onFindSources: findCitationSources, onInsertCitation: insertCitation,
+			onInsertAcademicReference: insertAcademicReference,
 			onRetryCitation: retryCitationExtraction,
 			fallbackFocus: lexicalEditor?.getRootElement(), onClose: () => setPinned(null),
 			onDismiss: () => assistController.dismiss(pinned.annotation),
