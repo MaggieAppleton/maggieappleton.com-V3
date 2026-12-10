@@ -112,6 +112,11 @@ test.describe("save failure navigation and recovery", () => {
 		await reopened.getByRole("button", { name: "Recover browser version" }).click();
 		await expect(slideParagraph(reopened))
 			.toHaveText("Writing preserved when exiting the editor.");
+		// The recovered writing saves from this tab. Let it land before the next test
+		// restores the talk, or Astro's watcher can miss that restore.
+		await expect.poll(() => readFile(fixture.resolve(contentPath), "utf8"))
+			.toContain("Writing preserved when exiting the editor.");
+		await expect(reopened.locator(".editor-dock-save-live-status")).toHaveText("Saved");
 		await reopened.close();
 	});
 
