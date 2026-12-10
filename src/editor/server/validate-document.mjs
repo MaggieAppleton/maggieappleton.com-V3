@@ -2,12 +2,13 @@ import { z } from "zod";
 import { realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import sharp from "sharp";
-import { createContentDate, createEssaySchema, createNoteSchema, createTalkSchema } from "../../content/publication-schemas.mjs";
+import { createContentDate, createEssaySchema, createNoteSchema, createPatternSchema, createTalkSchema } from "../../content/publication-schemas.mjs";
 import { createSourceDocument } from "../source/document.mjs";
 import { PATCHABLE_FIELDS, applyFrontmatterPatches, calendarDay, frontmatterPatches } from "../source/frontmatter.mjs";
 import { componentShell } from "../source/jsx-shell.mjs";
 import { isProtected } from "../source/source-ledger.mjs";
 import { isWritingComponent } from "../source/writing-components.mjs";
+import { FOOTNOTE, FOOTNOTE_CLOSING, footnoteIdsInSource, isNewFootnoteOpening } from "../source/footnotes.mjs";
 import { EditorServiceError } from "./errors.mjs";
 
 const DATE_FIELDS = new Set(["updated", "startDate"]);
@@ -15,6 +16,7 @@ const contentDate = createContentDate(z);
 const schemas = {
 	notes: createNoteSchema({ z, contentDate }),
 	essays: createEssaySchema({ z, contentDate, image: () => z.string().min(1) }),
+	patterns: createPatternSchema({ z, contentDate }),
 	talks: createTalkSchema({ z, contentDate, image: () => z.string().min(1) }),
 };
 const checkedCovers = new Map();
@@ -79,7 +81,7 @@ export async function assertPermittedSourceChange({ originalSource, candidateSou
 	if (!schema || !schema.safeParse(candidate.metadata).success) invalid("Document metadata is invalid");
 	if (record.collection === "essays") await assertEssayCover(candidate.metadata, record);
 	if (!candidate.metadata.title?.trim()
-		|| (["essays", "talks"].includes(record.collection) && !candidate.metadata.description?.trim())) {
+		|| (["essays", "patterns", "talks"].includes(record.collection) && !candidate.metadata.description?.trim())) {
 		invalid("Required document metadata cannot be blank");
 	}
 	const metadataPatch = {};
@@ -101,7 +103,28 @@ export async function assertPermittedSourceChange({ originalSource, candidateSou
 	if (JSON.stringify(protectedSource(original)) !== JSON.stringify(protectedSource(candidate))) {
 		invalid("Protected MDX source changed");
 	}
-	if (JSON.stringify(componentWrappers(original)) !== JSON.stringify(componentWrappers(candidate))) {
-		invalid("A writing component wrapper or its attributes changed");
+	assertComponentWrappers(componentWrappers(original), componentWrappers(candidate));
+}
+
+/**
+ * Writing component shells are read-only, with one exception: the editor may
+ * remove an authored Footnote, or add one in its own `<Footnote idName={N}>`
+ * shape with a number no authored Footnote uses. Authored ones keep their order.
+ */
+function assertComponentWrappers(original, candidate) {
+	const isFootnote = (wrapper) => JSON.parse(wrapper)[0] === FOOTNOTE;
+	const others = (wrappers) => JSON.stringify(wrappers.filter((wrapper) => !isFootnote(wrapper)));
+	if (others(original) !== others(candidate)) invalid("A writing component wrapper or its attributes changed");
+	const authored = original.filter(isFootnote);
+	const authoredIds = new Set(authored.map((wrapper) => footnoteIdsInSource(JSON.parse(wrapper)[1])[0]));
+	let next = 0;
+	for (const wrapper of candidate.filter(isFootnote)) {
+		const found = authored.indexOf(wrapper, next);
+		if (found !== -1) { next = found + 1; continue; }
+		const [, opening, closing] = JSON.parse(wrapper);
+		if (!isNewFootnoteOpening(opening) || closing !== FOOTNOTE_CLOSING
+			|| authoredIds.has(footnoteIdsInSource(opening)[0])) {
+			invalid("A writing component wrapper or its attributes changed");
+		}
 	}
 }

@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+
+import { createSourceDocument, serializeSourceDocument } from "../../src/editor/source/document.mjs";
+import {
+  footnoteAttributes, footnoteIdOf, footnoteIdsInSource, isNewFootnoteNode, nextFootnoteId,
+} from "../../src/editor/source/footnotes.mjs";
+import { assertPermittedSourceChange } from "../../src/editor/server/validate-document.mjs";
+import { createDocumentIndex } from "../../src/editor/server/document-index.mjs";
+import { buildWikiEntries } from "../../src/editor/server/wiki-entries.mjs";
+import { resolveWikiTarget, searchWikiEntries } from "../../src/editor/client/mdx-adapter/wiki-search.mjs";
+
+const frontmatter = (type = "note") => [
+  "---",
+  'title: "Footnote contract"',
+  'description: "A description"',
+  `type: ${type}`,
+  'startDate: "2026-09-24"',
+  'updated: "2026-09-24"',
+  "growthStage: seedling",
+  "---",
+  "",
+].join("\n");
+
+const note = `${frontmatter()}First paragraph with a claim.<Footnote idName={1}>An *authored* note.</Footnote> And more.
+
+Second paragraph without notes.
+`;
+
+function find(node, predicate) {
+  if (predicate(node)) return node;
+  for (const child of node.children ?? []) {
+    const found = find(child, predicate);
+    if (found) return found;
+  }
+  return null;
+}
+
+const paragraphWith = (body, text) => find(body, (node) => node.type === "paragraph"
+  && node.children.some((child) => child.type === "text" && child.value.includes(text)));
+
+const newFootnote = (id, children) => ({ type: "mdxJsxTextElement", name: "Footnote",
+  attributes: footnoteAttributes(id), children });
+
+async function validate(originalSource, candidateSource, collection = "notes") {
+  await assertPermittedSourceChange({ originalSource, candidateSource, record: { collection } });
+}
+
+test("numbers a new footnote one past every number in the source, including id={N}", () => {
+  const source = '<Footnote idName={2}>a</Footnote> <Footnote isClosed idName={7}>b</Footnote> <Footnote id={4}>c</Footnote>';
+  assert.deepEqual(footnoteIdsInSource(source), [2, 7, 4]);
+  assert.equal(nextFootnoteId(footnoteIdsInSource(source)), 8);
+  assert.equal(nextFootnoteId([]), 1);
+  assert.equal(footnoteIdOf(footnoteAttributes(3)), 3);
+  assert.equal(footnoteIdOf([{ type: "mdxJsxAttribute", name: "id", value: { value: "5" } }]), 5);
+  assert.ok(isNewFootnoteNode(newFootnote(9, [])));
+  assert.ok(!isNewFootnoteNode({ ...newFootnote(9, []), name: "IntroParagraph" }));
+});
+
+test("writes a new footnote with formatted prose inside an existing paragraph", async () => {
+  const document = createSourceDocument(note);
+  const body = structuredClone(document.body);
+  const paragraph = paragraphWith(body, "Second paragraph");
+  paragraph.children[0].value = "Second paragraph";
+  paragraph.children.push(newFootnote(2, [
+    { type: "text", value: "See " },
+    { type: "emphasis", children: [{ type: "text", value: "this" }] },
+    { type: "text", value: " and " },
+    { type: "strong", children: [{ type: "text", value: "that" }] },
+    { type: "text", value: " at " },
+    { type: "link", url: "https://example.com", children: [{ type: "text", value: "a link" }] },
+    { type: "text", value: "." },
+  ]), { type: "text", value: " without notes." });
+  const saved = serializeSourceDocument(document, { body });
+  assert.equal(saved, note.replace("Second paragraph without notes.",
+    "Second paragraph<Footnote idName={2}>See *this* and **that** at [a link](https://example.com).</Footnote> without notes."));
+  await validate(note, saved);
+});
+
+test("writes an empty new footnote and one typed into after it was inserted", async () => {
+  const document = createSourceDocument(note);
+  const body = structuredClone(document.body);
+  paragraphWith(body, "Second paragraph").children.push(newFootnote(2, []));
+  const empty = serializeSourceDocument(document, { body });
+  assert.ok(empty.includes("Second paragraph without notes.<Footnote idName={2}></Footnote>\n"));
+  await validate(note, empty);
+});
+
+test("removes an authored footnote without leaving its tags behind", async () => {
+  const document = createSourceDocument(note);
+  const body = structuredClone(document.body);
+  const paragraph = paragraphWith(body, "First paragraph");
+  // Lexical merges the text either side of a removed footnote into one node.
+  const [before, , after] = paragraph.children;
+  before.value += after.value;
+  paragraph.children = [before];
+  const saved = serializeSourceDocument(document, { body });
+  assert.equal(saved, note.replace("<Footnote idName={1}>An *authored* note.</Footnote>", ""));
+  assert.ok(!saved.includes("<Footnote") && !saved.includes("</Footnote>"));
+  await validate(note, saved);
+});
+
+test("validation accepts editor footnotes but rejects other footnote wrappers", async () => {
+  const added = note.replace("without notes.", "without notes.<Footnote idName={2}>New.</Footnote>");
+  await validate(note, added);
+  await validate(added, note); // removing it again
+  // A new footnote may not reuse an authored number or add attributes.
+  await assert.rejects(validate(note, note.replace("without notes.", "without notes.<Footnote idName={1}>Dup.</Footnote>")));
+  await assert.rejects(validate(note, note.replace("without notes.", "without notes.<Footnote isClosed idName={2}>X.</Footnote>")));
+  await assert.rejects(validate(note, note.replace("idName={1}", "idName={1} isClosed")));
+  // Other writing components remain read-only.
+  const intro = `${frontmatter()}<IntroParagraph>Intro.</IntroParagraph>\n`;
+  await assert.rejects(validate(intro, intro.replace("<IntroParagraph>Intro.</IntroParagraph>", "Intro.")));
+});
+
+test("new wiki links serialize as exact [[Title]] without escaping", () => {
+  const document = createSourceDocument(note);
+  const body = structuredClone(document.body);
+  const paragraph = paragraphWith(body, "Second paragraph");
+  paragraph.children[0].value = "Second paragraph about ";
+  paragraph.children.push({ type: "editorWikiLink", value: "[[Bidirectional Links]]" },
+    { type: "text", value: " and [brackets] *stars*." });
+  const saved = serializeSourceDocument(document, { body });
+  assert.ok(saved.includes("Second paragraph about [[Bidirectional Links]] and \\[brackets] \\*stars\\*.\n"), saved);
+  const reparsed = createSourceDocument(saved);
+  const text = find(reparsed.body, (node) => node.type === "text" && node.value.includes("[[Bidirectional Links]]"));
+  assert.equal(text.value, "Second paragraph about [[Bidirectional Links]] and [brackets] *stars*.");
+  // Retargeting an existing token rewrites only its brackets' contents.
+  const linked = `${frontmatter()}See [[Old Target]] here.\n`;
+  const linkedDocument = createSourceDocument(linked);
+  const linkedBody = structuredClone(linkedDocument.body);
+  find(linkedBody, (node) => node.type === "text").value = "See [[New Target]] here.";
+  assert.equal(serializeSourceDocument(linkedDocument, { body: linkedBody }), linked.replace("Old Target", "New Target"));
+  // Unlinking leaves the plain words.
+  find(linkedBody, (node) => node.type === "text").value = "See Old Target here.";
+  assert.equal(serializeSourceDocument(linkedDocument, { body: linkedBody }), linked.replace("[[Old Target]]", "Old Target"));
+});
+
+test("wiki entries list the latest version once with picker fields", () => {
+  const entries = buildWikiEntries([
+    { collection: "notes", id: "cozy-web", data: { title: "The Cozy Web", growthStage: "budding", aliases: ["cozy web", "bad[alias]"] } },
+    { collection: "essays", id: "thinking/v1", data: { title: "Thinking v1", description: "old", growthStage: "seedling", version: 1 } },
+    { collection: "essays", id: "thinking/v2", data: { title: "Thinking v2", description: "new", growthStage: "evergreen", version: 2 } },
+    { collection: "patterns", id: "command-bar", data: { title: "Command Bar", description: "Pattern", growthStage: "budding", aliases: ["Command Palette"] } },
+    { collection: "talks", id: "a-talk", data: { title: "A Talk", description: "Talk", growthStage: "evergreen", draft: true } },
+    { collection: "smidgeons", id: "x", data: { title: "Not linkable" } },
+  ]);
+  assert.deepEqual(entries.map((entry) => entry.title), ["A Talk", "Command Bar", "The Cozy Web", "Thinking v2"]);
+  assert.deepEqual(entries[1], { title: "Command Bar", slug: "command-bar", collection: "patterns",
+    growthStage: "budding", description: "Pattern", aliases: ["Command Palette"], draft: false });
+  assert.equal(entries[3].slug, "thinking");
+  assert.deepEqual(entries[2].aliases, ["cozy web"]);
+  assert.equal(entries[0].draft, true);
+});
+
+test("fuzzy search ranks prefixes, word starts, aliases and subsequences", () => {
+  const entries = buildWikiEntries([
+    { collection: "notes", id: "a", data: { title: "Bidirectional Links", growthStage: "budding" } },
+    { collection: "notes", id: "b", data: { title: "Building a Second Brain", growthStage: "budding" } },
+    { collection: "patterns", id: "c", data: { title: "Command Bar", growthStage: "budding", aliases: ["Command Palette"] } },
+    { collection: "essays", id: "d", data: { title: "A Brief History of the Digital Garden", growthStage: "evergreen", aliases: ["garden history"] } },
+  ]);
+  assert.equal(searchWikiEntries(entries, "bidi")[0].entry.title, "Bidirectional Links");
+  assert.equal(searchWikiEntries(entries, "palette")[0].entry.title, "Command Bar");
+  assert.equal(searchWikiEntries(entries, "palette")[0].matched, "Command Palette");
+  assert.equal(searchWikiEntries(entries, "dg garden")[0].entry.title, "A Brief History of the Digital Garden");
+  assert.equal(searchWikiEntries(entries, "bsb")[0].entry.title, "Building a Second Brain");
+  assert.deepEqual(searchWikiEntries(entries, "zzzz"), []);
+  assert.equal(searchWikiEntries(entries, "").length, 4);
+  assert.equal(resolveWikiTarget(entries, "garden HISTORY").title, "A Brief History of the Digital Garden");
+  assert.equal(resolveWikiTarget(entries, "Command Bar").collection, "patterns");
+  assert.equal(resolveWikiTarget(entries, "Nothing"), null);
+});
+
+test("the document index opens pattern entries", async () => {
+  const root = await mkdtemp(join(tmpdir(), "local-editor-patterns-"));
+  try {
+    const path = join(root, "src/content/patterns/command-bar.mdx");
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, `${frontmatter("pattern")}Pattern prose.\n`);
+    const index = createDocumentIndex({ projectRoot: root });
+    await index.refresh();
+    const record = await index.resolve("patterns:command-bar");
+    assert.equal(record.collection, "patterns");
+    assert.equal(record.previewUrl, "/command-bar");
+    const source = await readFile(path, "utf8");
+    await validate(source, source.replace("Pattern prose.", "Edited pattern prose."), "patterns");
+    await assert.rejects(validate(source, source.replace('description: "A description"', 'description: ""'), "patterns"));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("articles get Footnote from the shared component map, so no import is needed", async () => {
+  const map = await readFile(new URL("../../src/components/mdx/component-map.mjs", import.meta.url), "utf8");
+  assert.match(map, /import Footnote from "\.\/Footnote\.astro";/u);
+  assert.match(map, /^\tFootnote,$/mu);
+  const route = await readFile(new URL("../../src/pages/[...slug].astro", import.meta.url), "utf8");
+  assert.match(route, /<Content components=\{mdxComponents\} \/>/u);
+  const editor = await readFile(new URL("../../src/editor/routes/editor.astro", import.meta.url), "utf8");
+  assert.match(editor, /<Content components=\{mdxComponents\} \/>/u);
+});

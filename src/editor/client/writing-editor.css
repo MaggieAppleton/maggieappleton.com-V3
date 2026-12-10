@@ -413,7 +413,7 @@
 	position: fixed;
 	z-index: 55;
 	box-sizing: border-box;
-	width: min(266px, calc(100vw - 24px));
+	width: min(300px, calc(100vw - 24px));
 	padding: 4px;
 	border: 1px solid #343841;
 	border-radius: 9px;
@@ -421,19 +421,19 @@
 	box-shadow: 0 2px 5px rgb(0 0 0 / 18%), 0 12px 28px rgb(0 0 0 / 20%);
 }
 #local-writing-editor .local-selection-menu:has(.wa-word-finder-trigger) {
-	width: min(398px, calc(100vw - 24px));
+	width: min(432px, calc(100vw - 24px));
 }
 #local-writing-editor .local-selection-menu.local-selection-menu-caret { width: auto; }
 #local-writing-editor .local-selection-menu-caret .local-selection-word-finder { display: none; }
 #local-writing-editor .local-selection-menu .local-link-button-group {
 	display: grid;
-	grid-template-columns: repeat(7, minmax(0, 1fr));
+	grid-template-columns: repeat(8, minmax(0, 1fr));
 	width: 100%;
 	border: 0;
 	background: transparent;
 }
 #local-writing-editor .local-selection-menu:has(.wa-word-finder-trigger) .local-link-button-group {
-	grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(110px, 140px);
+	grid-template-columns: repeat(8, minmax(0, 1fr)) minmax(110px, 140px);
 }
 #local-writing-editor .local-selection-menu-caret .local-link-button-group { grid-template-columns: 34px; }
 #local-writing-editor .local-selection-menu .local-link-button {
@@ -838,4 +838,158 @@ html[data-editor-drawer-open]:has(.editor-dock[data-anchor="top"]) .editor-readi
 }
 @media (prefers-reduced-motion: reduce) {
 	#local-writing-editor .editor-body .scrolly-text [data-slide]::before { transition: none; }
+}
+
+/* `[[` picker, wiki-link card and focused-footnote toolbar share the link menu theme. */
+#local-writing-editor .editor-wiki-popover {
+	position: fixed;
+	z-index: 58;
+	box-sizing: border-box;
+	width: min(340px, calc(100vw - 24px));
+	border: 1px solid #343841;
+	border-radius: 10px;
+	background: #191b20;
+	box-shadow: 0 2px 5px rgb(0 0 0 / 18%), 0 12px 28px rgb(0 0 0 / 22%);
+	color: #f0f1f3;
+	font: 500 13px / 1.35 var(--font-sans);
+	overflow: hidden;
+}
+#local-writing-editor .editor-wiki-card { width: min(320px, calc(100vw - 24px)); padding: 10px 10px 6px; }
+#local-writing-editor .editor-wiki-picker-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 8px 11px 7px;
+	border-bottom: 1px solid #2a2d34;
+	color: #a2a8b1;
+	font-size: 12px;
+}
+#local-writing-editor .editor-wiki-picker-head span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#local-writing-editor .editor-wiki-picker-head kbd {
+	padding: 1px 5px;
+	border: 1px solid #343841;
+	border-radius: 4px;
+	color: #a2a8b1;
+	font: 500 11px / 1.3 var(--font-sans);
+}
+#local-writing-editor .editor-wiki-list {
+	max-height: 252px;
+	margin: 0;
+	padding: 4px;
+	overflow-y: auto;
+	list-style: none;
+}
+#local-writing-editor .editor-wiki-option {
+	display: grid;
+	gap: 1px;
+	margin: 0;
+	padding: 6px 8px;
+	border-radius: 6px;
+	cursor: pointer;
+}
+#local-writing-editor .editor-wiki-option::before { content: none; }
+#local-writing-editor .editor-wiki-option[aria-selected="true"] { background: #2c3038; }
+#local-writing-editor .editor-wiki-option > span { margin: 0; letter-spacing: normal; text-transform: none; }
+#local-writing-editor .editor-wiki-option-title { color: #f0f1f3; font: 600 13.5px / 1.3 var(--font-sans); }
+#local-writing-editor .editor-wiki-option-detail,
+#local-writing-editor .editor-wiki-meta { color: #a2a8b1; font: 500 12px / 1.35 var(--font-sans); }
+#local-writing-editor .editor-wiki-alias { color: #c9ced6; }
+#local-writing-editor .editor-wiki-option-description {
+	overflow: hidden;
+	color: #8e949d;
+	font: 400 12px / 1.35 var(--font-sans);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+#local-writing-editor .editor-wiki-status { margin: 0; padding: 10px 12px; color: #a2a8b1; font: 500 12.5px / 1.4 var(--font-sans); }
+#local-writing-editor .editor-wiki-card .editor-wiki-status { padding: 2px 2px 8px; }
+#local-writing-editor .editor-wiki-card-entry { display: grid; gap: 2px; padding: 0 2px 8px; }
+#local-writing-editor .editor-wiki-card-title {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: #f0f1f3;
+	font: 650 14px / 1.3 var(--font-sans);
+	text-decoration: none;
+	background: none;
+}
+#local-writing-editor .editor-wiki-card-title:hover { color: white; text-decoration: underline; }
+#local-writing-editor .editor-wiki-card-description { margin: 3px 0 0; color: #c2c7cf; font: 400 12.5px / 1.4 var(--font-sans); }
+#local-writing-editor .editor-wiki-card-names {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+	padding: 8px 2px;
+	border-top: 1px solid #2a2d34;
+}
+#local-writing-editor .editor-wiki-card-label { margin-right: 2px; color: #a2a8b1; font-size: 12px; }
+#local-writing-editor .editor-wiki-chip {
+	padding: 3px 8px;
+	border: 1px solid #343841;
+	border-radius: 999px;
+	background: transparent;
+	color: #d8dee8;
+	font: 500 12px / 1.3 var(--font-sans);
+	cursor: pointer;
+}
+#local-writing-editor .editor-wiki-chip:hover { background: #2c3038; }
+#local-writing-editor .editor-wiki-chip[aria-pressed="true"] { border-color: #5b6270; background: #343a43; color: white; }
+#local-writing-editor .editor-wiki-card-search { margin: 0 -10px; border-top: 1px solid #2a2d34; }
+#local-writing-editor .editor-wiki-card-search input {
+	box-sizing: border-box;
+	width: calc(100% - 20px);
+	height: 32px;
+	margin: 8px 10px 2px;
+	padding: 0 9px;
+	border: 1px solid #454a53;
+	border-radius: 6px;
+	background: #24272d;
+	color: #f0f1f3;
+	font: 400 13px / 1.2 var(--font-sans);
+}
+#local-writing-editor .editor-wiki-card-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 2px;
+	margin: 0 -4px;
+	padding-top: 4px;
+	border-top: 1px solid #2a2d34;
+}
+#local-writing-editor .editor-wiki-card-actions .local-link-button { min-height: 30px; padding: 0 9px; }
+
+#local-writing-editor .editor-footnote-controls {
+	position: fixed;
+	z-index: 56;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px 2px 2px 10px;
+	border: 1px solid #343841;
+	border-radius: 8px;
+	background: #191b20;
+	box-shadow: 0 2px 5px rgb(0 0 0 / 18%), 0 8px 20px rgb(0 0 0 / 18%);
+	color: #c9ced6;
+	font: 600 11.5px / 1 var(--font-sans);
+}
+#local-writing-editor .editor-footnote-controls .local-link-button { width: 26px; min-height: 26px; border-radius: 6px; }
+#local-writing-editor .editor-footnote-controls .local-link-button:disabled { color: #6c7179; cursor: not-allowed; }
+#local-writing-editor .editor-body .editor-footnote-active > .footnote { border-left-color: var(--color-crimson); }
+#local-writing-editor .editor-body .footnote-container > .footnote:not(:has(:not(:empty)))::after {
+	content: "Write the footnote…";
+	color: var(--color-gray-400);
+	pointer-events: none;
+}
+/* The caret's footnote stays open on narrow screens, where the site collapses footnotes. */
+@media (max-width: 1420px) {
+	#local-writing-editor .editor-body .footnote-container.editor-footnote-active > .footnote {
+		display: block;
+		float: left;
+		left: 0;
+		clear: both;
+		width: 99%;
+		margin: 1rem 0;
+		height: auto;
+		position: relative;
+	}
 }

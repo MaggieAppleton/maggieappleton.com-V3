@@ -2,7 +2,7 @@ import { defineCollection } from "astro:content";
 import { z } from "astro/zod";
 import { glob } from "astro/loaders";
 import { file } from "astro/loaders";
-import { createContentDate, createEssaySchema, createNoteSchema, createTalkSchema } from "./content/publication-schemas.mjs";
+import { createContentDate, createEssaySchema, createNoteSchema, createPatternSchema, createTalkSchema } from "./content/publication-schemas.mjs";
 
 // Validate authored strings before Date coercion can normalize invalid days.
 const contentDate = createContentDate(z);
@@ -19,20 +19,7 @@ const essaysCollection = defineCollection({
 
 const patternsCollection = defineCollection({
   loader: glob({ pattern: "**/*.mdx", base: "./src/content/patterns" }),
-  schema: () =>
-    z.object({
-      title: z.string(),
-      description: z.string(),
-      updated: contentDate,
-      startDate: contentDate,
-      type: z.literal("pattern"),
-      topics: z.array(z.string()).optional(),
-      growthStage: z.string(),
-      draft: z.boolean().optional(),
-      toc: z.boolean().optional(),
-      version: z.number().optional(),
-      versionSummary: z.string().optional(),
-    }),
+  schema: () => createPatternSchema({ z, contentDate }),
 });
 
 const talksCollection = defineCollection({

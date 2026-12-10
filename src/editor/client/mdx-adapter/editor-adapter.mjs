@@ -15,6 +15,8 @@ import { LocalLinkDialog } from "./link-dialog.mjs";
 import { createKeyboardSelectionSyncPlugin } from "./selection-sync.mjs";
 import { createSelectionMenuPlugin } from "./selection-menu.mjs";
 import { createQuoteBackspacePlugin } from "./quote-blocks.mjs";
+import { createFootnotePlugin } from "./footnotes.mjs";
+import { createWikiLinkPickerPlugin } from "./wiki-link-picker.mjs";
 
 /** One production adapter for the live page and the actual-engine corpus harness. */
 export function createEditorAdapter({ source, renderedRoot = null, renderedRegistry = null,
@@ -26,6 +28,10 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 	const registry = renderedRegistry ?? (renderedRoot ? createRenderedRegionRegistry(renderedRoot) : null);
 	let acknowledgedDocument = sourceDocument;
 	let lastRecoveryRegionKeys = null;
+	// Numbers saved since mount count too, so a re-added footnote never reuses one.
+	const footnotes = createFootnotePlugin({
+		sourceText: () => `${sourceDocument.source}\n${acknowledgedDocument.source}`,
+	});
 	const original = new Map();
 	const baseline = new Map();
 	const originalFingerprints = new Map();
@@ -131,7 +137,9 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 			createPlainSpaceKeyPlugin(),
 			createQuoteBackspacePlugin(),
 			createKeyboardSelectionSyncPlugin(),
-			createSelectionMenuPlugin(),
+			createSelectionMenuPlugin({ insertFootnote: (options) => footnotes.insert(options) }),
+			footnotes.plugin,
+			createWikiLinkPickerPlugin(),
 			identity.plugin,
 		],
 		additionalLexicalNodes: [WritingJsxNode, ProtectedNode, DropCapTextNode, WikiLinkTextNode, LiteralWikiTextNode],
@@ -141,6 +149,8 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 		exportSource,
 		recoveryRegionKeys: () => lastRecoveryRegionKeys,
 		wiki: { selectedTarget: wiki.selectedTarget, applyTarget: wiki.applyTarget },
+		/** Editor commands other features can call, e.g. "Convert to footnote". */
+		footnotes: { insert: footnotes.insert },
 		acknowledgeSource(source) { acknowledgedDocument = createSourceDocument(source); },
 	};
 }

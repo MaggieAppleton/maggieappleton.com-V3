@@ -8,6 +8,7 @@ import { mdxToMarkdown } from "mdast-util-mdx";
 import { gfmToMarkdown } from "mdast-util-gfm";
 import { parseFrontmatter, frontmatterPatches } from "./frontmatter.mjs";
 import { openingTagEnd } from "./jsx-shell.mjs";
+import { FOOTNOTE_CLOSING, isNewFootnoteNode } from "./footnotes.mjs";
 import { preserveLiteralBlankLines, spliceDecodedText } from "./text-source.mjs";
 import {
 	assertProtectedRegions,
@@ -300,6 +301,14 @@ function renderBody(document, body) {
 			if (node.type === "editorWikiLink" || node.type === "editorEscapedWiki") {
 				if (!/^\[\[[^\[\]\n]+\]\]$/u.test(node.value)) throw new Error("Invalid wiki-link target");
 				return node.type === "editorEscapedWiki" ? `\\${node.value}` : node.value;
+			}
+			if (isNewFootnoteNode(node)) {
+				// The editor's own footnote shell; its prose renders like any new phrasing.
+				const children = node.children ?? [];
+				return `<Footnote idName={${node.attributes[0].value.value}}>`
+					+ children.map((child, index) => renderNode(child,
+						{ first: index === 0, last: index === children.length - 1 })).join("")
+					+ FOOTNOTE_CLOSING;
 			}
 			if (isProtected(node) || node.type.startsWith("mdxJsx")) {
 				throw new Error(`Cannot insert unsupported ${node.type} content`);

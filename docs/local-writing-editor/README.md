@@ -1,8 +1,12 @@
 # Local writing editor
 
-Run `npm run dev` and choose **Edit** on an existing note or essay, including a draft. Create new MDX files through the normal development workflow. The editor and its file-writing API are available only on the local development server; they are absent from production builds.
+Run `npm run dev` and choose **Edit** on an existing note, essay, pattern or talk, including a draft. Create new MDX files through the normal development workflow. The editor and its file-writing API are available only on the local development server; they are absent from production builds.
 
-Edit the title, description, and supported prose in place. Images, code blocks, tables, embeds, and other components retain their rendered appearance but are read-only. Existing `[[wiki links]]` remain intact; the editor does not insert or retarget them.
+Edit the title, description, and supported prose in place. Images, code blocks, tables, embeds, and other components retain their rendered appearance but are read-only.
+
+Type `[[` to link to a note, essay, pattern or talk. A picker opens at the caret and narrows as you type, matching titles and aliases loosely. Use ↑/↓ to choose, Enter or Tab to insert `[[Title]]`, and Esc to close it and keep typing a plain `[[`. Click an existing wiki link to see the page it points to, change its target, switch its text between the page's title and aliases, or unlink it to plain words. The site resolves `[[Text]]` by title or alias, ignoring case, so those are the only link texts offered; there is no `[[Target|Text]]` form.
+
+Select a phrase and choose **Add footnote** (or press Cmd/Ctrl+Shift+F at the caret) to add a footnote after it. It is written as `<Footnote idName={N}>…</Footnote>`, with `N` one past the largest number in the file, and the caret moves into it so you can type the note. The page numbers footnotes in order, so the toolbar shows the number you see. Bold, italic and links work inside footnotes. With the caret in a footnote, the toolbar's bin removes it; Backspace in an empty footnote does the same. On screens narrower than 1420px the site folds footnotes behind their number; click the number to open one. Articles get `Footnote` from the shared MDX component map, so no import is added.
 
 **Frontmatter** (the sliders button on the right-hand rail) opens a drawer for the publishing fields: the draft switch, growth stage, topics (suggested from topics the site already uses, or type a new one), the planted and last tended dates (with **Set to today**), and the table of contents switch (notes and essays). Each change rewrites only that field's value in the YAML, keeping its quoting and every other line and comment, and saves with your writing. Turning off draft or the table of contents removes the line rather than writing `false`. Other fields (type, cover, aliases, versions) stay read-only.
 

@@ -116,7 +116,7 @@ test("rejects unknown, malicious, and unsupported document identities", async (t
     "notes:../cozy-web",
     "notes:%2e%2e%2fcozy-web",
     "notes:/etc/passwd",
-    "patterns:cozy-web",
+    "smidgeons:cozy-web",
     "notes:cozy-web:extra",
   ]) {
     await assertStructuredError(() => index.resolve(documentId), documentId === "notes:missing" ? 404 : 400);

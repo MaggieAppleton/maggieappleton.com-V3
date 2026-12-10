@@ -20,6 +20,9 @@ class TokenTextNode extends TextNode {
 export class WikiLinkTextNode extends TokenTextNode {
 	static getType() { return "editor-wiki-link"; }
 	exportJSON() { return { ...super.exportJSON(), type: "editor-wiki-link" }; }
+	// Text typed at the closing brackets belongs to the prose after the link.
+	// Lexical then inserts it itself, rather than Chrome typing into the token.
+	canInsertTextAfter() { return false; }
 	createDOM(config, editor) {
 		const element = super.createDOM(config, editor);
 		element.classList.add("editor-wiki-link");
@@ -81,6 +84,12 @@ function WikiLinkTransform() {
 		const unwrapLiteral = editor.registerNodeTransform(LiteralWikiTextNode, unwrapToken);
 		const wrap = editor.registerNodeTransform(TextNode, (node) => {
 			if (node.isComposing() || node.hasFormat("code")) return;
+			// The editor collapses whitespace like the page, so Chrome types U+00A0
+			// for the space that starts the prose after a link. Keep it a space.
+			if (node.getPreviousSibling() instanceof WikiLinkTextNode && node.getTextContent().startsWith("\u00a0")
+				&& !(node instanceof WikiLinkTextNode)) {
+				node.spliceText(0, 1, " ", false);
+			}
 			const match = WIKI_TOKEN.exec(node.getTextContent());
 			if (!match) return;
 			const start = match.index;

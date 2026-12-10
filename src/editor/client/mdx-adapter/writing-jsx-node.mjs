@@ -55,6 +55,8 @@ export class WritingJsxNode extends ElementNode {
 			input.className = "margin-toggle";
 			input.contentEditable = "false";
 			if (idName != null) input.id = String(idName);
+			// A footnote added in this session starts open so its prose can take the caret.
+			if (!this.__sourceId) input.checked = true;
 			const content = document.createElement("span");
 			content.className = "footnote";
 			element.append(label, input, content);
