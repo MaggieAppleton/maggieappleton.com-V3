@@ -117,23 +117,40 @@ function lineHasComment(text, valueEnd) {
 }
 
 /**
- * Edit a block list item by item, so retained items keep their own lines,
- * inline comments and the comment lines between them. Returns null when the
- * new list isn't the old one with items removed and new ones appended.
+ * The drawer only removes topics and appends new ones. Returns which authored
+ * items stay and which names are new, or null when the list was reordered.
  */
-function patchBlockList(text, offset, pair, node, value) {
+function listPlan(node, value) {
 	const items = node.items.filter((item) => YAML.isScalar(item) && item.range);
 	if (items.length !== node.items.length) return null;
 	const kept = value.filter((name) => items.some((item) => item.value === name));
 	const order = items.filter((item) => kept.includes(item.value)).map((item) => item.value);
 	if (JSON.stringify(order) !== JSON.stringify(kept)
 		|| value.slice(0, kept.length).join("\u0000") !== kept.join("\u0000")) return null;
-	const added = value.slice(kept.length);
+	return { items, kept, added: value.slice(kept.length) };
+}
+
+/** Where a block list item begins: its dash, which may sit on the line above the value. */
+function blockItemStart(text, item) {
+	let index = item.range[0] - 1;
+	while (index >= 0 && /\s/u.test(text[index])) index--;
+	return text[index] === "-" ? index : item.range[0];
+}
+
+/**
+ * Edit a block list item by item, so retained items keep their own lines,
+ * inline comments and the comment lines between them.
+ */
+function patchBlockList(text, offset, pair, node, value) {
+	const plan = listPlan(node, value);
+	if (!plan) return null;
+	const { items, kept, added } = plan;
 	const newline = newlineOf(text);
 	const patches = [];
 	for (const item of items) {
 		if (kept.includes(item.value)) continue;
-		const [start, end] = lineBounds(text, item.range[0], item.range[1]);
+		// From the dash's line through the value's line, so a split `-` never dangles.
+		const [start, end] = lineBounds(text, blockItemStart(text, item), item.range[1]);
 		patches.push({ start: offset + start, end: offset + end, text: "" });
 	}
 	if (kept.length === 0 && added.length === 0) {
@@ -143,15 +160,58 @@ function patchBlockList(text, offset, pair, node, value) {
 		return patches;
 	}
 	if (added.length) {
-		const first = items[0];
-		const lineStart = text.lastIndexOf("\n", first.range[0] - 1) + 1;
-		const prefix = text.slice(lineStart, first.range[0]);
+		const dash = blockItemStart(text, items[0]);
+		const lineStart = text.lastIndexOf("\n", dash - 1) + 1;
+		const prefix = text[dash] === "-" ? `${text.slice(lineStart, dash)}- ` : text.slice(lineStart, items[0].range[0]);
 		const last = items.at(-1);
 		const [, lineEnd] = lineBounds(text, last.range[0], last.range[1]);
 		const lines = added.map((name) => `${prefix}${JSON.stringify(name)}`);
 		const needsNewline = !text.slice(0, lineEnd).endsWith("\n");
 		patches.push({ start: offset + lineEnd, end: offset + lineEnd,
 			text: `${needsNewline ? newline : ""}${lines.join(newline)}${needsNewline ? "" : newline}` });
+	}
+	return patches;
+}
+
+/**
+ * A flow list written one item per line (`[` and `]` on their own lines or
+ * beside the first and last items) is edited line by line too, so comments on
+ * retained items and between them survive. Returns null for one-line lists,
+ * which are simply rewritten.
+ */
+function patchMultilineFlowList(text, offset, node, value) {
+	if (!text.slice(node.range[0], node.range[1]).includes("\n")) return null;
+	const plan = listPlan(node, value);
+	if (!plan || plan.items.length === 0) return null;
+	const { items, kept, added } = plan;
+	// Each item must have its line to itself: only a comma or a comment beside it.
+	const ownLine = (item) => {
+		const lineStart = text.lastIndexOf("\n", item.range[0] - 1) + 1;
+		const newline = text.indexOf("\n", item.range[1]);
+		const after = text.slice(item.range[1], newline < 0 ? text.length : newline);
+		return !text.slice(lineStart, item.range[0]).trim() && /^\s*,?\s*(?:#.*)?$/u.test(after);
+	};
+	if (!items.every(ownLine)) return null;
+	const newline = newlineOf(text);
+	const patches = [];
+	for (const item of items) {
+		if (kept.includes(item.value)) continue;
+		const [start, end] = lineBounds(text, item.range[0], item.range[1]);
+		patches.push({ start: offset + start, end: offset + end, text: "" });
+	}
+	if (added.length) {
+		const lineStart = text.lastIndexOf("\n", items[0].range[0] - 1) + 1;
+		const indent = text.slice(lineStart, items[0].range[0]);
+		// New items follow the last item that stays; with none left, rewrite the list.
+		const last = items.filter((item) => kept.includes(item.value)).at(-1);
+		if (!last) return null;
+		// The last authored item needs a comma before new items follow it (a trailing comma is valid YAML).
+		if (!/^\s*,/u.test(text.slice(last.range[1]))) {
+			patches.push({ start: offset + last.range[1], end: offset + last.range[1], text: "," });
+		}
+		const [, lineEnd] = lineBounds(text, last.range[0], last.range[1]);
+		patches.push({ start: offset + lineEnd, end: offset + lineEnd,
+			text: `${added.map((name) => `${indent}${JSON.stringify(name)},`).join(newline)}${newline}` });
 	}
 	return patches;
 }
@@ -193,6 +253,8 @@ function patchExisting(frontmatter, key, pair, value) {
 			while (end > node.range[0] && "\r\n".includes(text[end - 1])) end--;
 			return [{ start: offset + node.range[0], end: offset + end, text: items.join(`${newlineOf(text)}${indent}`) }];
 		}
+		const linewise = patchMultilineFlowList(text, offset, node, value);
+		if (linewise) return linewise;
 		return [{ start: offset + node.range[0], end: offset + node.range[1], text: renderValue(key, value, { text, node }) }];
 	}
 	if (!YAML.isScalar(node) || !node.range) throw new Error(`${key} must be a YAML scalar`);
@@ -247,7 +309,23 @@ export function frontmatterPatches(frontmatter, metadataPatch = {}, { allowBlank
 			text: `${needsNewline ? newline : ""}${missing.join(newline)}${newline}`,
 		});
 	}
-	return patches;
+	return coalesceInsertions(patches);
+}
+
+/**
+ * Patch appliers work from the end backwards, so two insertions at one offset
+ * would land in reverse. Join them in the order made: a topic appended to a
+ * list that ends the block comes before new fields added at the fence.
+ */
+function coalesceInsertions(patches) {
+	const merged = [];
+	for (const patch of patches) {
+		const same = patch.start === patch.end
+			&& merged.find((other) => other.start === other.end && other.start === patch.start);
+		if (same) same.text += patch.text;
+		else merged.push({ ...patch });
+	}
+	return merged;
 }
 
 /** Apply patches from frontmatterPatches to the source they were made for. */

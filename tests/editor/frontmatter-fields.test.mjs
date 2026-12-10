@@ -157,3 +157,68 @@ test("single-quoted values stay single-quoted", () => {
     single.replace("title: 'Fields'", "title: 'Maggie''s fields'").replace("updated: '2026-11-04'", "updated: '2026-12-10'"));
   assert.equal(createSourceDocument(patch(single, { title: "Maggie's fields" })).metadata.title, "Maggie's fields");
 });
+
+test("a topic added to a block list that ends the YAML comes before fields added in the same save", () => {
+  // Topics are the last field, so the new topic and the new draft line both land at the closing fence.
+  const last = [
+    "---",
+    'title: "Fields"',
+    "type: note",
+    "topics:",
+    "  - Design",
+    "---",
+    "",
+    "Body.",
+    "",
+  ].join("\n");
+  const next = patch(last, { topics: ["Design", "New"], draft: true, toc: true });
+  assert.equal(next, last.replace("  - Design\n", '  - Design\n  - "New"\ndraft: true\ntoc: true\n'));
+  assert.deepEqual(createSourceDocument(next).metadata, {
+    title: "Fields", type: "note", topics: ["Design", "New"], draft: true, toc: true,
+  });
+});
+
+test("multiline flow lists keep their comments when topics are added or removed", () => {
+  const flow = note.replace('topics: ["Artificial Intelligence", Design]', [
+    "topics: [",
+    '  "Artificial Intelligence", # the big one',
+    "  # design came later",
+    "  Design # no comma yet",
+    "]",
+  ].join("\n"));
+  const added = patch(flow, { topics: ["Artificial Intelligence", "Design", "Writing"] });
+  assert.equal(added, flow.replace("  Design # no comma yet\n", '  Design, # no comma yet\n  "Writing",\n'));
+  assert.deepEqual(createSourceDocument(added).metadata.topics, ["Artificial Intelligence", "Design", "Writing"]);
+
+  const removed = patch(flow, { topics: ["Design"] });
+  assert.equal(removed, flow.replace('  "Artificial Intelligence", # the big one\n', ""));
+  assert.deepEqual(createSourceDocument(removed).metadata.topics, ["Design"]);
+
+  // Removing the last item while adding one: the new item follows the last one kept.
+  const swapped = patch(flow, { topics: ["Artificial Intelligence", "Writing"] });
+  assert.equal(swapped, flow.replace('  "Artificial Intelligence", # the big one\n',
+    '  "Artificial Intelligence", # the big one\n  "Writing",\n').replace("  Design # no comma yet\n", ""));
+  assert.deepEqual(createSourceDocument(swapped).metadata.topics, ["Artificial Intelligence", "Writing"]);
+
+  const emptied = patch(flow, { topics: [] });
+  assert.deepEqual(createSourceDocument(emptied).metadata.topics, []);
+  assert.match(emptied, /# design came later/);
+});
+
+test("block list items with the dash on its own line are removed whole and copied for new items", () => {
+  const split = note.replace('topics: ["Artificial Intelligence", Design]', [
+    "topics:",
+    "  -",
+    "    Design",
+    "  -",
+    "    Writing",
+  ].join("\n"));
+  const lastRemoved = patch(split, { topics: ["Design"] });
+  assert.equal(lastRemoved, split.replace("  -\n    Writing\n", ""));
+  assert.deepEqual(createSourceDocument(lastRemoved).metadata.topics, ["Design"]);
+  const allRemoved = patch(split, { topics: [] });
+  assert.deepEqual(createSourceDocument(allRemoved).metadata.topics, []);
+  assert.doesNotMatch(allRemoved, /^\s*-\s*$/m);
+  const added = patch(split, { topics: ["Design", "Writing", "New"] });
+  assert.deepEqual(createSourceDocument(added).metadata.topics, ["Design", "Writing", "New"]);
+});

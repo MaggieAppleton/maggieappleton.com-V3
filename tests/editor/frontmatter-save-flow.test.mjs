@@ -144,3 +144,10 @@ test("the server accepts the drawer's comment-keeping edits", async () => {
   assert.match(emptied, /topics: \[\]\n  # later\n/);
   await validate(commented, emptied);
 });
+
+test("the server accepts a topic and a new draft line added together when topics end the YAML", async () => {
+  const last = note.replace("draft: true\ntoc: true\n", "topics:\n  - Design\n");
+  const next = exportFrom(last, { topics: ["Design", "New"], draft: true });
+  assert.match(next, /  - Design\n  - "New"\ndraft: true\n---/);
+  await validate(last, next);
+});
