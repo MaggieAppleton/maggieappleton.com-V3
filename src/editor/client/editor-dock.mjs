@@ -4,6 +4,7 @@ import { AssistPanel } from "../assist/client/AssistPanel.mjs";
 import { HistoryPanel } from "./HistoryPanel.mjs";
 import { useDockAnchor } from "./dock-anchor.mjs";
 import { MarkerButton, MarkerDrawer } from "./marker-drawer.mjs";
+import { FrontmatterButton, FrontmatterDrawer } from "./FrontmatterDrawer.mjs";
 
 function copyWriting(source) {
 	return navigator.clipboard.writeText(source);
@@ -135,7 +136,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	onRestoreRecovery, onClearDiscarded, onAcceptDisk, onKeepMine = () => {}, onRetry, sourceForBackup,
 	onBackupPrepared = () => {},
 	assistOpen = false, onAssistToggle = () => {}, assistPanelProps = {},
-	historyProps = null, checkpointProps = null, markers = [] }) {
+	historyProps = null, checkpointProps = null, frontmatterProps = null, markers = [] }) {
 	const [open, setOpen] = useState(false);
 	const [historyOpen, setHistoryOpen] = useState(false);
 	const historyPanelRef = useRef(null);
@@ -143,6 +144,9 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	const [markersOpen, setMarkersOpen] = useState(false);
 	const markersPanelRef = useRef(null);
 	const markersButtonRef = useRef(null);
+	const [frontmatterOpen, setFrontmatterOpen] = useState(false);
+	const frontmatterPanelRef = useRef(null);
+	const frontmatterButtonRef = useRef(null);
 	const [checkpointOpen, setCheckpointOpen] = useState(false);
 	const [checkpointMessage, setCheckpointMessage] = useState("");
 	const [checkpointBusy, setCheckpointBusy] = useState(false);
@@ -230,7 +234,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 
 	async function openCheckpoint() {
 		if (checkpointOpen) { dismissCheckpoint(); return; }
-		setOpen(false); setHistoryOpen(false); setMarkersOpen(false); onAssistToggle(false);
+		setOpen(false); setHistoryOpen(false); setMarkersOpen(false); setFrontmatterOpen(false); onAssistToggle(false);
 		setCheckpointError(null);
 		setCheckpointStatus(null);
 		setCheckpointBusy(true);
@@ -270,7 +274,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	function toggleHistory() {
 		const next = !historyOpen;
 		setHistoryOpen(next);
-		if (next) { dismissCheckpoint(); setOpen(false); onAssistToggle(false); setMarkersOpen(false); }
+		if (next) { dismissCheckpoint(); setOpen(false); onAssistToggle(false); setMarkersOpen(false); setFrontmatterOpen(false); }
 	}
 
 	useEffect(() => {
@@ -288,7 +292,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 
 	function toggleAssist() {
 		const nextOpen = !assistOpen;
-		if (nextOpen) { dismissCheckpoint(); setOpen(false); setHistoryOpen(false); setMarkersOpen(false); }
+		if (nextOpen) { dismissCheckpoint(); setOpen(false); setHistoryOpen(false); setMarkersOpen(false); setFrontmatterOpen(false); }
 		onAssistToggle(nextOpen);
 	}
 
@@ -317,6 +321,27 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 		document.addEventListener("keydown", onKeyDown, true);
 		return () => document.removeEventListener("keydown", onKeyDown, true);
 	}, [markersOpen]);
+
+	function toggleFrontmatter() {
+		const next = !frontmatterOpen;
+		if (next) { dismissCheckpoint(); setOpen(false); setHistoryOpen(false); setMarkersOpen(false); onAssistToggle(false); }
+		setFrontmatterOpen(next);
+	}
+
+	useEffect(() => {
+		if (!frontmatterOpen) return;
+		function onKeyDown(event) {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const hadFocus = frontmatterPanelRef.current?.contains(document.activeElement);
+			setFrontmatterOpen(false);
+			if (hadFocus) requestAnimationFrame(() => frontmatterButtonRef.current?.focus());
+		}
+		// Bubble phase, so the topic field can clear its query with Escape first.
+		document.addEventListener("keydown", onKeyDown);
+		return () => document.removeEventListener("keydown", onKeyDown);
+	}, [frontmatterOpen]);
 
 	useEffect(() => {
 		if (!open || !hasActions) return;
@@ -356,6 +381,8 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				dismissCheckpoint();
 				requestAnimationFrame(() => checkpointButtonRef.current?.focus());
 			} }),
+		frontmatterProps && React.createElement(FrontmatterDrawer, { ...frontmatterProps, open: frontmatterOpen,
+			panelRef: frontmatterPanelRef, onClose: () => setFrontmatterOpen(false) }),
 		React.createElement(MarkerDrawer, { open: markersOpen, items: markers, panelRef: markersPanelRef,
 			onClose: () => setMarkersOpen(false) }),
 		open && hasActions && React.createElement("div", { id: "editor-dock-panel", ref: panelRef,
@@ -433,9 +460,12 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 					onAssistToggle(false);
 					setHistoryOpen(false);
 					setMarkersOpen(false);
+					setFrontmatterOpen(false);
 					setOpen((current) => !current);
 				} }, React.createElement(DetailsIcon), React.createElement(DockTip, null, open ? "Close details" : "Details")),
 			React.createElement("span", { className: "editor-dock-divider", "aria-hidden": "true" }),
+			frontmatterProps && React.createElement(FrontmatterButton, { open: frontmatterOpen, buttonRef: frontmatterButtonRef,
+				onToggle: toggleFrontmatter }),
 			historyProps && React.createElement("button", { type: "button", className: `editor-dock-tool-button${historyOpen ? " is-open" : ""}`,
 				ref: historyButtonRef, "aria-controls": "editor-history-panel", "aria-expanded": historyOpen,
 				"aria-label": "History", onClick: toggleHistory },
@@ -445,7 +475,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 				buttonRef: markersButtonRef,
 				onToggle: () => {
 					const next = !markersOpen;
-					if (next) { setOpen(false); setHistoryOpen(false); onAssistToggle(false); }
+					if (next) { setOpen(false); setHistoryOpen(false); setFrontmatterOpen(false); onAssistToggle(false); }
 					setMarkersOpen(next);
 				} }),
 			React.createElement("button", { type: "button", className: `editor-dock-tool-button${assistOpen ? " is-open" : ""}`,

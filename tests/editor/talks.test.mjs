@@ -82,11 +82,14 @@ test("edits only the selected slide's repeated prose, preserving the deck and MD
     + "The second slide's revised notes." + source.slice(start + "Repeated notes.".length));
 });
 
-test("accepts transcript edits while rejecting slide remapping, reordered slides, and publishing", async () => {
+test("accepts transcript edits and the draft toggle while rejecting slide remapping and reordered slides", async () => {
   const validate = (candidateSource) => assertPermittedSourceChange({
     originalSource: source, candidateSource, record: { collection: "talks" },
   });
   await validate(source.replace("Repeated notes.", "Revised notes."));
+  // The frontmatter drawer's draft toggle writes `draft: false` or removes the line.
+  await validate(source.replace("draft: true", "draft: false"));
+  await validate(source.replace(/draft: true\r?\n/, ""));
   for (const candidate of [
     source.replace('data-slide="0"', 'data-slide="3"'),
     source.replace('html/01-hello.html', 'html/03-nominally.html'),
@@ -94,7 +97,7 @@ test("accepts transcript edits while rejecting slide remapping, reordered slides
     source.replace('images={images}', 'images={otherImages}'),
     source.replace('revealSrc="/talk-decks/fortune-telling"', 'revealSrc="/other-deck"'),
     source.replace('value={2}', 'value={3}'),
-    source.replace('draft: true', 'draft: false'),
+    source.replace('draft: true', 'draft: "no"'),
   ]) await assert.rejects(() => validate(candidate), { status: 422 });
   const sections = source.match(/<div data-slide[\s\S]*?<\/div>/g);
   const reordered = source.replace(sections[0], "FIRST_SLIDE").replace(sections[1], sections[0])

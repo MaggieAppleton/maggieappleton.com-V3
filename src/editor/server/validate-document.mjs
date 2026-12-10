@@ -4,13 +4,13 @@ import { dirname, join, resolve, sep } from "node:path";
 import sharp from "sharp";
 import { createContentDate, createEssaySchema, createNoteSchema, createTalkSchema } from "../../content/publication-schemas.mjs";
 import { createSourceDocument } from "../source/document.mjs";
-import { frontmatterPatches } from "../source/frontmatter.mjs";
+import { PATCHABLE_FIELDS, applyFrontmatterPatches, calendarDay, frontmatterPatches } from "../source/frontmatter.mjs";
 import { componentShell } from "../source/jsx-shell.mjs";
 import { isProtected } from "../source/source-ledger.mjs";
 import { isWritingComponent } from "../source/writing-components.mjs";
 import { EditorServiceError } from "./errors.mjs";
 
-const PATCHABLE = new Set(["title", "description"]);
+const DATE_FIELDS = new Set(["updated", "startDate"]);
 const contentDate = createContentDate(z);
 const schemas = {
 	notes: createNoteSchema({ z, contentDate }),
@@ -23,13 +23,6 @@ function invalid(message) {
 	throw new EditorServiceError(422, "invalid_document", message);
 }
 
-function applyPatches(source, patches) {
-	let next = source;
-	for (const patch of [...patches].sort((a, b) => b.start - a.start)) {
-		next = next.slice(0, patch.start) + patch.text + next.slice(patch.end);
-	}
-	return next;
-}
 
 function protectedSource(document) {
 	const regions = [];
@@ -92,17 +85,18 @@ export async function assertPermittedSourceChange({ originalSource, candidateSou
 	const metadataPatch = {};
 	for (const key of new Set([...Object.keys(original.metadata), ...Object.keys(candidate.metadata)])) {
 		if (JSON.stringify(original.metadata[key]) === JSON.stringify(candidate.metadata[key])) continue;
-		if (!PATCHABLE.has(key)) invalid("A read-only metadata field changed");
-		metadataPatch[key] = candidate.metadata[key];
+		if (!PATCHABLE_FIELDS.has(key)) invalid("A read-only metadata field changed");
+		const value = candidate.metadata[key];
+		metadataPatch[key] = value === undefined ? null : DATE_FIELDS.has(key) ? calendarDay(value) : value;
 	}
 	let expectedFrontmatter;
-	try { expectedFrontmatter = applyPatches(originalSource, frontmatterPatches(original.frontmatter, metadataPatch)); }
-	catch { invalid("Only title and description may change"); }
+	try { expectedFrontmatter = applyFrontmatterPatches(originalSource, frontmatterPatches(original.frontmatter, metadataPatch)); }
+	catch (failure) { invalid(`Metadata change not allowed: ${failure.message}`); }
 	const expectedEnd = original.frontmatter.region.closingStart + 3
 		+ (expectedFrontmatter.length - originalSource.length);
 	const candidateEnd = candidate.frontmatter.region.closingStart + 3;
 	if (expectedFrontmatter.slice(0, expectedEnd) !== candidateSource.slice(0, candidateEnd)) {
-		invalid("Frontmatter syntax outside title and description changed");
+		invalid("Frontmatter syntax outside the editable fields changed");
 	}
 	if (JSON.stringify(protectedSource(original)) !== JSON.stringify(protectedSource(candidate))) {
 		invalid("Protected MDX source changed");

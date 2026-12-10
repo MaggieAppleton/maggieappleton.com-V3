@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MDXEditor } from "@mdxeditor/editor";
 import "@mdxeditor/editor/style.css";
@@ -13,6 +13,8 @@ import { createExportScheduler } from "./export-scheduler.mjs";
 import { sourceForBrowserBackup } from "./backup-source.mjs";
 import { EditorDock, MountFailureDock } from "./editor-dock.mjs";
 import { useWritingMarkers } from "./marker-jump.mjs";
+import { ReadingMetrics } from "./ReadingMetrics.mjs";
+import { calendarDay, readFrontmatterValues, withMetadataPatch } from "../source/frontmatter.mjs";
 import { createDocumentLock } from "./document-lock.mjs";
 import { LockNotice, useLockState } from "./LockNotice.mjs";
 import { useAssistWorkspace } from "../assist/client/useAssistWorkspace.mjs";
@@ -32,6 +34,9 @@ function plainTextField(element, label, onChange) {
 	});
 	element.addEventListener("input", () => onChange(element.innerText));
 }
+
+/** Drawer fields: everything patchable except the title and description edited in place. */
+const DRAWER_FIELDS = ["draft", "growthStage", "topics", "startDate", "updated", "toc"];
 
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
 const HISTORY_KEEP_TIMEOUT = 5000;
@@ -94,6 +99,19 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 	const session = sessionRef.current;
 	const state = view ?? session.snapshot();
 	const markers = useWritingMarkers(state.source);
+	// Re-render when a drawer field changes; the patch itself lives in `metadata`.
+	const [, setMetadataVersion] = useState(0);
+	const savedValues = useMemo(() => readFrontmatterValues(state.baseSource ?? boot.document.source),
+		[state.baseSource]);
+	const frontmatterValues = withMetadataPatch(savedValues,
+		Object.fromEntries(DRAWER_FIELDS.filter((key) => Object.hasOwn(metadata, key)).map((key) => [key, metadata[key]])));
+	function changeField(key, value) {
+		metadata[key] = value;
+		setMetadataVersion((version) => version + 1);
+		// A discrete change: export now (marking the document unsaved) rather than at the next idle slot.
+		window.dispatchEvent(new Event("local-editor-metadata-change"));
+		flushExport();
+	}
 	function browserCopy(copy) {
 		// Discarded records carry their own metadata; only the live snapshot gets
 		// edits still present in the title and description fields.
@@ -257,6 +275,11 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 				metadata[key] = recovered[key] ?? "";
 				const field = document.querySelector(selector);
 				if (field) field.textContent = metadata[key];
+			}
+			// Patches equal to the file's own values are no-ops, so restating every field is safe.
+			for (const key of DRAWER_FIELDS) {
+				const value = recovered[key] ?? null;
+				metadata[key] = ["startDate", "updated"].includes(key) && value !== null ? calendarDay(value) : value;
 			}
 			const key = crypto.randomUUID();
 			pendingRecoveryKey.current = key;
@@ -438,6 +461,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 
 	return React.createElement(RenderedRegionContext.Provider, { value: adapter.registry },
 		React.createElement(LockNotice, { state: lockState, onTakeOver: () => lock.takeOver(() => location.reload()) }),
+		React.createElement(ReadingMetrics, { source: state.source }),
 		React.createElement(EditorDock, { previewUrl: boot.document.previewUrl, state: dockState, recovery, discarded,
 			protectedWarning, onRestoreRecovery: restoreRecovery, markers,
 			...assist.dock,
@@ -445,6 +469,12 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 				commit: (message) => transportRef.current.checkpoint(message),
 				flush: flushBeforeCheckpoint,
 				defaultMessage: () => `Checkpoint: ${metadata.title || document.querySelector(".title-container h1")?.textContent?.trim() || boot.documentId}`,
+			},
+			frontmatterProps: {
+				values: frontmatterValues,
+				collection: boot.collection,
+				knownTopics: boot.topics ?? [],
+				onChange: changeField,
 			},
 			historyProps: {
 				history: transportRef.current.history,

@@ -150,17 +150,33 @@ test("rejects a changed supported wrapper and attribute swaps between repeated F
   await assertInvalid(note, swapped);
 });
 
-test("only title and description may change in frontmatter, including raw syntax", async () => {
+test("only the editor's frontmatter fields may change, and only as the editor writes them", async () => {
   const changes = [
-    ["draft: true", "draft: false"],
-    ["growthStage: seedling", "growthStage: evergreen"],
     ["version: 2", "version: 3"],
-    ['startDate: "2026-09-24"', 'startDate: "2026-09-25"'],
-    ['updated: "2026-09-24"', 'updated: "2026-09-25"'],
+    ["type: note", "type: note # sneaky"],
     ["# retain this comment", "# changed comment"],
+    // Editable fields in a form the editor never writes are raw syntax edits.
+    ["growthStage: seedling", "growthStage: 'evergreen'"],
+    ["growthStage: seedling", "growthStage: mature"],
+    ['updated: "2026-09-24"', "updated: '2026-09-25'"],
+    ['updated: "2026-09-24"', 'updated: "2026-09-25T10:00:00Z"'],
+    ["draft: true", "draft: yes please"],
+    ["draft: true\n", "draft: true\ntopics: [ \"A\" ]\n"],
   ];
   for (const [before, after] of changes) await assertInvalid(note, note.replace(before, after));
   await assertInvalid(essay, essay.replace('cover: "../../images/covers/valid.png"', 'cover: "../../images/covers/other.png"'), "essays");
+});
+
+test("permits the editor's own edits to draft, growth stage, topics, dates and contents", async () => {
+  const permitted = [
+    ["draft: true\n", ""],
+    ["draft: true", "draft: false"],
+    ["growthStage: seedling", "growthStage: evergreen"],
+    ['startDate: "2026-09-24"', 'startDate: "2026-09-25"'],
+    ['updated: "2026-09-24"', 'updated: "2026-12-10"'],
+    ["version: 2\n", 'version: 2\ntopics: ["Design", "The Web"]\ntoc: true\n'],
+  ];
+  for (const [before, after] of permitted) await validate(note, note.replace(before, after));
 });
 
 test("rejects malformed MDX/YAML, blank required metadata, invalid date, and collection mismatch", async () => {
