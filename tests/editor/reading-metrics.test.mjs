@@ -65,3 +65,19 @@ test("counts a long document fast enough to run on every export", () => {
   assert.equal(words, 400 * 20 * 12);
   assert.ok(performance.now() - start < 100, "a ~100k word document counts in under 100ms");
 });
+
+test("indented code fences are code, and reference links count their text but not their definitions", () => {
+  const body = [
+    "- A list item:",
+    "",
+    "  ```js",
+    "  const hidden = 'not prose words here';",
+    "  ```",
+    "",
+    "Read [the whole paper][paper] and [this one][].",
+    "",
+    "[paper]: https://example.com/paper \"Paper title\"",
+  ].join("\n");
+  // A list item (3) + Read the whole paper and this one (7)
+  assert.equal(countWords(doc(body)), 10);
+});

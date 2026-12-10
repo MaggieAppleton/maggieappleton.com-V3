@@ -152,14 +152,17 @@ function DateField({ id, label, value, onChange, today, withToday = false }) {
  * description stay editable in place on the page. Each change patches only its
  * own YAML value and saves with the prose.
  */
-export function FrontmatterDrawer({ open, panelRef, onClose, values, collection, knownTopics = [], onChange }) {
+export function FrontmatterDrawer({ open, panelRef, onClose, values, collection, knownTopics = [], onChange, readOnly = false }) {
 	const today = todayISO();
 	const topics = Array.isArray(values.topics) ? values.topics : [];
 	const draft = values.draft === true;
 	return h(SideDrawer, { id: "editor-frontmatter-drawer", open, label: "Frontmatter", onClose, panelRef,
 		className: "editor-frontmatter-drawer",
 		header: h("span", { className: "editor-drawer-title" }, "Frontmatter") },
-	h("div", { className: "editor-fm" },
+	readOnly && h("p", { className: "editor-fm-readonly", role: "note" },
+		"Read-only here: another tab is writing this document."),
+	// A disabled fieldset disables every control inside, so a read-only tab can look but not change.
+	h("fieldset", { className: "editor-fm", disabled: readOnly },
 		h(Section, null,
 			h(Switch, { id: "editor-fm-draft", label: "Draft", checked: draft,
 				hint: draft ? "Hidden from the published site" : "Published on the site",

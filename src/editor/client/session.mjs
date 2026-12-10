@@ -11,7 +11,7 @@ function defaultClock() {
 /** Browser-only write ordering and recovery; the server remains the file authority. */
 export function createEditorSession({ documentId, worktreeId, revision, source, save,
 	storage, clock = defaultClock(), writerId = globalThis.crypto.randomUUID(),
-	autosaveIdleMs = AUTOSAVE_IDLE_MS, onState = () => {} } = {}) {
+	autosaveIdleMs = AUTOSAVE_IDLE_MS, onState = () => {}, onAcknowledged = () => {} } = {}) {
 	if (!documentId || !worktreeId || !revision || typeof source !== "string" || typeof save !== "function") {
 		throw new TypeError("Editor session needs a read document and save function");
 	}
@@ -191,6 +191,14 @@ export function createEditorSession({ documentId, worktreeId, revision, source, 
 			acknowledgedGeneration = submittedGeneration;
 			if (submittedGeneration === generation) needsAcknowledgement = false;
 			uncertain = null;
+			if (inFlight?.request === request) inFlight = null;
+			// Writing exported while this save was in flight was patched against the
+			// previous file. The editor re-exports it against the file just saved,
+			// before anything else can be sent.
+			if (dirty()) {
+				try { onAcknowledged(); }
+				catch { /* A failed re-export leaves the buffered candidate as it was. */ }
+			}
 			status = dirty() ? "Unsaved" : "Saved";
 			if (!dirty()) removeOwnRecovery(submittedGeneration);
 			else persist();

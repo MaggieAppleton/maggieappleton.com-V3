@@ -111,3 +111,49 @@ test("read-only and unknown fields still cannot be patched", () => {
   assert.throws(() => patch(note, { type: "essay" }), /Cannot patch metadata field type/);
   assert.throws(() => patch(note, { aliases: [] }), /Cannot patch metadata field aliases/);
 });
+
+test("removing a field the file doesn't have is a no-op, even for fields that can't be removed", () => {
+  // A restored browser copy restates every drawer field; absent ones arrive as null.
+  const without = note.replace('topics: ["Artificial Intelligence", Design]\n', "");
+  assert.equal(patch(without, { topics: null, growthStage: "seedling", startDate: "2026-11-04", toc: null }), without);
+  assert.throws(() => patch(note, { topics: null }), /topics cannot be removed/);
+});
+
+test("block list edits keep comments on retained items and between items", () => {
+  const block = note.replace('topics: ["Artificial Intelligence", Design]', [
+    "topics: # what this is about",
+    '  - "Artificial Intelligence" # the big one',
+    "  # design came later",
+    "  - Design # keep",
+  ].join("\n"));
+  assert.equal(patch(block, { topics: ["Artificial Intelligence", "Design", "Writing"] }),
+    block.replace("  - Design # keep", '  - Design # keep\n  - "Writing"'));
+  assert.equal(patch(block, { topics: ["Design"] }),
+    block.replace('  - "Artificial Intelligence" # the big one\n', ""));
+  // Emptying the list keeps the key's own comment and the comment line.
+  assert.equal(patch(block, { topics: [] }), note.replace('topics: ["Artificial Intelligence", Design]',
+    "topics: [] # what this is about\n  # design came later"));
+  assert.deepEqual(createSourceDocument(patch(block, { topics: [] })).metadata.topics, []);
+});
+
+test("turning off a commented draft or toc keeps the comment and writes false", () => {
+  const commented = note.replace("draft: true", "draft: true # until the ending is done");
+  assert.equal(patch(commented, { draft: null }), commented.replace("draft: true #", "draft: false #"));
+  const toc = note.replace('aliases: ["Agent time"]', 'aliases: ["Agent time"]\ntoc: true # long one');
+  assert.equal(patch(toc, { toc: null }), toc.replace("toc: true #", "toc: false #"));
+});
+
+test("a blank description is never added to a note that has none", () => {
+  const without = note.replace('description: "A note"\n', "");
+  assert.equal(patch(without, { description: "" }), without);
+  assert.equal(patch(without, { description: "  " }), without);
+  assert.equal(patch(without, { description: "Added" }),
+    without.replace('aliases: ["Agent time"]\n', 'aliases: ["Agent time"]\ndescription: "Added"\n'));
+});
+
+test("single-quoted values stay single-quoted", () => {
+  const single = note.replace('title: "Fields"', "title: 'Fields'").replace('updated: "2026-11-04"', "updated: '2026-11-04'");
+  assert.equal(patch(single, { title: "Maggie's fields", updated: "2026-12-10" }),
+    single.replace("title: 'Fields'", "title: 'Maggie''s fields'").replace("updated: '2026-11-04'", "updated: '2026-12-10'"));
+  assert.equal(createSourceDocument(patch(single, { title: "Maggie's fields" })).metadata.title, "Maggie's fields");
+});

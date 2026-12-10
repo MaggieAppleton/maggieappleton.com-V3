@@ -14,7 +14,8 @@ import { sourceForBrowserBackup } from "./backup-source.mjs";
 import { EditorDock, MountFailureDock } from "./editor-dock.mjs";
 import { useWritingMarkers } from "./marker-jump.mjs";
 import { ReadingMetrics } from "./ReadingMetrics.mjs";
-import { calendarDay, readFrontmatterValues, withMetadataPatch } from "../source/frontmatter.mjs";
+import { readFrontmatterValues, withMetadataPatch } from "../source/frontmatter.mjs";
+import { DRAWER_FIELDS, applyRecoveredFields, createFieldChanger } from "./frontmatter-fields.mjs";
 import { createDocumentLock } from "./document-lock.mjs";
 import { LockNotice, useLockState } from "./LockNotice.mjs";
 import { useAssistWorkspace } from "../assist/client/useAssistWorkspace.mjs";
@@ -34,9 +35,6 @@ function plainTextField(element, label, onChange) {
 	});
 	element.addEventListener("input", () => onChange(element.innerText));
 }
-
-/** Drawer fields: everything patchable except the title and description edited in place. */
-const DRAWER_FIELDS = ["draft", "growthStage", "topics", "startDate", "updated", "toc"];
 
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
 const HISTORY_KEEP_TIMEOUT = 5000;
@@ -88,6 +86,14 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 			writerId,
 			autosaveIdleMs: boot.autosaveIdleMs,
 			onState: setView,
+			// Metadata patches are relative to the last saved file. Once a save lands,
+			// re-export, so a field toggled back during the save is patched against
+			// the new file rather than the one before it.
+			onAcknowledged() {
+				const live = sessionRef.current?.snapshot();
+				if (!live || live.conversionError || live.composing) return;
+				if (Object.keys(metadata).length) changed();
+			},
 			async save(request) {
 				const submittedAdapter = adapterRef.current;
 				const result = await transportRef.current.save(request);
@@ -105,13 +111,18 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 		[state.baseSource]);
 	const frontmatterValues = withMetadataPatch(savedValues,
 		Object.fromEntries(DRAWER_FIELDS.filter((key) => Object.hasOwn(metadata, key)).map((key) => [key, metadata[key]])));
-	function changeField(key, value) {
-		metadata[key] = value;
-		setMetadataVersion((version) => version + 1);
-		// A discrete change: export now (marking the document unsaved) rather than at the next idle slot.
-		window.dispatchEvent(new Event("local-editor-metadata-change"));
-		flushExport();
-	}
+	// Only the tab holding the write lock may change fields; the drawer sits
+	// outside the article, so `inert` on the writing doesn't cover it.
+	const writableRef = useRef(false);
+	const changeFieldRef = useRef(null);
+	changeFieldRef.current ??= createFieldChanger({ metadata, canWrite: () => writableRef.current,
+		onChanged: () => {
+			setMetadataVersion((version) => version + 1);
+			// A discrete change: export now (marking the document unsaved) rather than at the next idle slot.
+			window.dispatchEvent(new Event("local-editor-metadata-change"));
+			flushExport();
+		} });
+	const changeField = changeFieldRef.current;
 	function browserCopy(copy) {
 		// Discarded records carry their own metadata; only the live snapshot gets
 		// edits still present in the title and description fields.
@@ -277,10 +288,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 				if (field) field.textContent = metadata[key];
 			}
 			// Patches equal to the file's own values are no-ops, so restating every field is safe.
-			for (const key of DRAWER_FIELDS) {
-				const value = recovered[key] ?? null;
-				metadata[key] = ["startDate", "updated"].includes(key) && value !== null ? calendarDay(value) : value;
-			}
+			applyRecoveredFields(metadata, recovered);
 			const key = crypto.randomUUID();
 			pendingRecoveryKey.current = key;
 			setAdapterState({ adapter: recoveredAdapter, key });
@@ -341,6 +349,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 	}, []);
 	useEffect(() => {
 		const writable = lockState.mode === "owner";
+		writableRef.current = writable;
 		lockWriting(!writable);
 		if (writable) transportRef.current.startObserving();
 		else transportRef.current.stopObserving();
@@ -475,6 +484,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 				collection: boot.collection,
 				knownTopics: boot.topics ?? [],
 				onChange: changeField,
+				readOnly: lockState.mode !== "owner",
 			},
 			historyProps: {
 				history: transportRef.current.history,

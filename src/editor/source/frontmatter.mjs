@@ -101,7 +101,59 @@ function renderValue(key, value, { text, node } = {}) {
 	}
 	// Keep a plain authored date or stage plain; the site's own convention is a quoted string.
 	if ((kind === "date" || kind === "growthStage") && YAML.isScalar(node) && node.type === "PLAIN") return value;
+	// A single-quoted value stays single-quoted ('' is YAML's escaped quote).
+	if (YAML.isScalar(node) && node.type === "QUOTE_SINGLE" && !/[\r\n]/u.test(value)) {
+		return `'${value.replaceAll("'", "''")}'`;
+	}
 	return JSON.stringify(value);
+}
+
+const newlineOf = (text) => (text.includes("\r\n") ? "\r\n" : "\n");
+
+/** True when a comment follows the value at `valueEnd` on its own line. */
+function lineHasComment(text, valueEnd) {
+	const newline = text.indexOf("\n", valueEnd);
+	return text.slice(valueEnd, newline < 0 ? text.length : newline).trim().startsWith("#");
+}
+
+/**
+ * Edit a block list item by item, so retained items keep their own lines,
+ * inline comments and the comment lines between them. Returns null when the
+ * new list isn't the old one with items removed and new ones appended.
+ */
+function patchBlockList(text, offset, pair, node, value) {
+	const items = node.items.filter((item) => YAML.isScalar(item) && item.range);
+	if (items.length !== node.items.length) return null;
+	const kept = value.filter((name) => items.some((item) => item.value === name));
+	const order = items.filter((item) => kept.includes(item.value)).map((item) => item.value);
+	if (JSON.stringify(order) !== JSON.stringify(kept)
+		|| value.slice(0, kept.length).join("\u0000") !== kept.join("\u0000")) return null;
+	const added = value.slice(kept.length);
+	const newline = newlineOf(text);
+	const patches = [];
+	for (const item of items) {
+		if (kept.includes(item.value)) continue;
+		const [start, end] = lineBounds(text, item.range[0], item.range[1]);
+		patches.push({ start: offset + start, end: offset + end, text: "" });
+	}
+	if (kept.length === 0 && added.length === 0) {
+		// `topics: []` keeps any comment on the key's own line.
+		const colon = text.indexOf(":", pair.key.range[1]);
+		patches.push({ start: offset + colon + 1, end: offset + colon + 1, text: " []" });
+		return patches;
+	}
+	if (added.length) {
+		const first = items[0];
+		const lineStart = text.lastIndexOf("\n", first.range[0] - 1) + 1;
+		const prefix = text.slice(lineStart, first.range[0]);
+		const last = items.at(-1);
+		const [, lineEnd] = lineBounds(text, last.range[0], last.range[1]);
+		const lines = added.map((name) => `${prefix}${JSON.stringify(name)}`);
+		const needsNewline = !text.slice(0, lineEnd).endsWith("\n");
+		patches.push({ start: offset + lineEnd, end: offset + lineEnd,
+			text: `${needsNewline ? newline : ""}${lines.join(newline)}${needsNewline ? "" : newline}` });
+	}
+	return patches;
 }
 
 function lineBounds(text, start, end) {
@@ -120,31 +172,31 @@ function patchExisting(frontmatter, key, pair, value) {
 	const node = pair.value;
 	if (value === null || value === undefined) {
 		const valueEnd = node?.range?.[1] ?? pair.key.range[1];
+		// A commented line keeps its comment: write false rather than delete it.
+		if (YAML.isScalar(node) && node.range && lineHasComment(text, valueEnd)) {
+			return [{ start: offset + node.range[0], end: offset + node.range[1], text: "false" }];
+		}
 		const [start, end] = lineBounds(text, pair.key.range[0], valueEnd);
-		return { start: offset + start, end: offset + end, text: "" };
+		return [{ start: offset + start, end: offset + end, text: "" }];
 	}
 	const kind = FIELDS[key].kind;
 	if (kind === "list") {
 		if (!YAML.isSeq(node) || !node.range) throw new Error(`${key} must be a YAML list`);
 		if (!node.flow) {
-			// A block list stays a block list at its authored indent.
+			const itemwise = patchBlockList(text, offset, pair, node, value);
+			if (itemwise) return itemwise;
+			// Reordered: rewrite the items at their authored indent.
 			const lineStart = text.lastIndexOf("\n", node.range[0] - 1) + 1;
 			const indent = text.slice(lineStart, node.range[0]);
-			if (value.length === 0) {
-				let end = node.range[1];
-				while (end > node.range[0] && "\r\n".includes(text[end - 1])) end--;
-				return { start: offset + pair.key.range[1], end: offset + end, text: ": []" };
-			}
 			const items = value.map((item) => `- ${listItemText(text, node, item)}`);
 			let end = node.range[1];
 			while (end > node.range[0] && "\r\n".includes(text[end - 1])) end--;
-			const newline = text.includes("\r\n") ? "\r\n" : "\n";
-			return { start: offset + node.range[0], end: offset + end, text: items.join(`${newline}${indent}`) };
+			return [{ start: offset + node.range[0], end: offset + end, text: items.join(`${newlineOf(text)}${indent}`) }];
 		}
-		return { start: offset + node.range[0], end: offset + node.range[1], text: renderValue(key, value, { text, node }) };
+		return [{ start: offset + node.range[0], end: offset + node.range[1], text: renderValue(key, value, { text, node }) }];
 	}
 	if (!YAML.isScalar(node) || !node.range) throw new Error(`${key} must be a YAML scalar`);
-	return { start: offset + node.range[0], end: offset + node.range[1], text: renderValue(key, value, { text, node }) };
+	return [{ start: offset + node.range[0], end: offset + node.range[1], text: renderValue(key, value, { text, node }) }];
 }
 
 /**
@@ -153,7 +205,9 @@ function patchExisting(frontmatter, key, pair, value) {
  * order and every other field keep their authored bytes.
  */
 export function frontmatterPatches(frontmatter, metadataPatch = {}, { allowBlank = false } = {}) {
-	const keys = Object.keys(metadataPatch);
+	// Removing a field the file doesn't have is no change, whatever the field.
+	const keys = Object.keys(metadataPatch).filter((key) => !((metadataPatch[key] === null || metadataPatch[key] === undefined)
+		&& frontmatter.metadata[key] === undefined && !frontmatter.document.contents.items.some((item) => item.key?.value === key)));
 	for (const key of keys) {
 		if (!PATCHABLE_FIELDS.has(key)) throw new Error(`Cannot patch metadata field ${key}`);
 		checkValue(key, metadataPatch[key]);
@@ -175,10 +229,13 @@ export function frontmatterPatches(frontmatter, metadataPatch = {}, { allowBlank
 		if (!pair) {
 			if (key === "title") throw new Error("Title field is missing");
 			if (value === null || value === undefined) continue;
+			// An empty Description field is not a description. Adding `description: ""`
+			// would change a file the writer never touched.
+			if (FIELDS[key].kind === "string" && !value.trim()) continue;
 			missing.push(`${key}: ${renderValue(key, value)}`);
 			continue;
 		}
-		patches.push(patchExisting(frontmatter, key, pair, value));
+		patches.push(...patchExisting(frontmatter, key, pair, value));
 	}
 	if (missing.length) {
 		const newline = frontmatter.text.includes("\r\n") ? "\r\n" : "\n";

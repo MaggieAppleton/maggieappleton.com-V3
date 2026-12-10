@@ -13,7 +13,8 @@ const WORD = /[\p{L}\p{N}](?:[\p{L}\p{N}'’.-]*[\p{L}\p{N}])?/gu;
 export function readableProse(source) {
 	return String(source ?? "")
 		.replace(/^﻿?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u, "")
-		.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\1[^\S\n]*$|(?![\s\S]))/gmu, " ")
+		// Fences may be indented, as inside list items and components.
+		.replace(/^[^\S\n]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[^\S\n]*\1[^\S\n]*$|(?![\s\S]))/gmu, " ")
 		.replace(/^(?:import|export)\s[^\n]*(?:\n(?![^\S\n]*\n)[^\n]*)*/gmu, " ")
 		.replace(/\{\/\*[\s\S]*?\*\/\}|<!--[\s\S]*?-->/gu, " ")
 		.replace(/\{[^{}]*\}/gu, " ")
@@ -21,6 +22,9 @@ export function readableProse(source) {
 		.replace(/!\[[^\]]*\]\([^)]*\)/gu, " ")
 		.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/gu, (_, target, label) => ` ${label ?? target} `)
 		.replace(/\[([^\]]*)\]\([^)]*\)/gu, " $1 ")
+		// Reference links read as their text; their definitions aren't prose.
+		.replace(/^[^\S\n]*\[(?!\^)[^\]\n]+\]:[^\S\n]+\S[^\n]*$/gmu, " ")
+		.replace(/\[([^\]\n]+)\]\[[^\]\n]*\]/gu, " $1 ")
 		.replace(/\[\^[^\]]*\]:?/gu, " ")
 		.replace(/\[[^\]\n]*\]/gu, " ")
 		.replace(/`[^`\n]*`/gu, " ")
