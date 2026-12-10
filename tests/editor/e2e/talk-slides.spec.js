@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { createFixtureProject, startFixtureServer } from "../fixture-project.mjs";
 
-// Slide badges, the slide frame following the caret, and the talk position bar,
-// on the real 101-block Unreasonable Times transcript.
+// Slide labels and the slide frame following the caret, on the real
+// 101-block Unreasonable Times transcript.
 const contentPath = "src/content/talks/unreasonable-times.mdx";
-const notePath = "src/content/notes/editor-talk-bar-note.mdx";
+const notePath = "src/content/notes/editor-talk-slides-note.mdx";
 const slide = (number) => `.editor-body [data-slide="${number}"]`;
-const shots = process.env.TALK_NAVIGATOR_SHOTS;
+const shots = process.env.TALK_SLIDES_SHOTS;
 
 async function caretInto(page, number) {
 	const paragraph = page.locator(`${slide(number)} p`).first();
@@ -29,14 +29,14 @@ const frameShows = (frame, sourceSlide, fragment) => frame.waitForFunction(([sou
 	return current?.dataset.slideId === source && (indices?.f ?? -1) === step;
 }, [sourceSlide, fragment]);
 
-test.describe("Talk navigation while editing", () => {
+test.describe("Talk slide labels while editing", () => {
 	let fixture;
 	let server;
 	let source;
 
 	test.beforeAll(async () => {
 		test.setTimeout(240_000);
-		fixture = await createFixtureProject({ name: "talk-navigator" });
+		fixture = await createFixtureProject({ name: "talk-slides" });
 		source = await readFile(fixture.resolve(contentPath), "utf8");
 		await fixture.write(notePath, `---
 title: A plain note
@@ -116,7 +116,6 @@ Plain prose with no slides.
 		await expect(page.locator(`${slide(13)}[data-editor-slide-active]`)).toHaveCount(1);
 		await expect(page.locator(".editor-body [data-editor-slide-active]")).toHaveCount(1);
 		await frameShows(frame, await sourceOf(13), -1);
-		await expect(page.locator(".editor-talk-bar-position")).toHaveText("Slide 14 / 101");
 		if (shots) await page.screenshot({ path: `${shots}/caret-sync.png` });
 
 		// Typing keeps the caret's slide on screen.
@@ -133,54 +132,9 @@ Plain prose with no slides.
 		await frameShows(frame, await sourceOf(following), Number(await page.locator(slide(following)).getAttribute("data-fragment")));
 	});
 
-	test("the position bar steps and jumps through the talk", async ({ page }) => {
-		const frame = page.frames().find((candidate) => candidate.url().includes("/talk-decks/unreasonable-times"));
-		await frame.waitForFunction(() => window.deck?.isReady());
-		const bar = page.getByRole("navigation", { name: "Talk position" });
-		await page.locator(slide(2)).evaluate((element) =>
-			window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top - innerHeight * 0.3));
-		await expect(bar).toBeVisible();
-		await expect(bar.locator(".editor-talk-bar-position")).toHaveText("Slide 3 / 101");
-
-		// The bar stays clear of the slide frame and the dock rail.
-		const [barBox, frameBox, dockBox] = await Promise.all([
-			bar.boundingBox(), page.locator(".editor-body .reveal-frame").boundingBox(), page.locator(".editor-dock").boundingBox()]);
-		expect(barBox.y).toBeGreaterThanOrEqual(frameBox.y + frameBox.height);
-		expect(barBox.x + barBox.width).toBeLessThan(dockBox.x);
-
-		await bar.getByRole("button", { name: "Next slide" }).click();
-		await expect(bar.locator(".editor-talk-bar-position")).toHaveText("Slide 4 / 101 · step 1");
-		await expect(page.locator(`${slide(3)}[data-editor-slide-active]`)).toHaveCount(1);
-		await frameShows(frame, "github-next-projects", 0);
-		await bar.getByRole("button", { name: "Previous slide" }).click();
-		await expect(bar.locator(".editor-talk-bar-position")).toHaveText("Slide 3 / 101");
-
-		await bar.locator(".editor-talk-bar-position").click();
-		const dialog = page.getByRole("dialog", { name: "Jump to slide" });
-		await expect(dialog).toBeVisible();
-		await expect(dialog.locator("[aria-current]")).toContainText("3");
-		await expect(dialog.getByRole("button", { name: /^Slide 4 · step 1:/u })).toContainText("step 1");
-		if (shots) await page.screenshot({ path: `${shots}/jump-list.png` });
-		await dialog.getByRole("searchbox", { name: "Find a slide" }).fill("72");
-		await page.keyboard.press("Enter");
-		await expect(dialog).toBeHidden();
-		await expect(bar.locator(".editor-talk-bar-position")).toHaveText("Slide 72 / 101");
-		await expect(page.locator(`${slide(71)}[data-editor-slide-active]`)).toHaveCount(1);
-		await frameShows(frame, await page.locator(slide(71)).getAttribute("data-source-slide"),
-			Number(await page.locator(slide(71)).getAttribute("data-fragment")));
-		const blockTop = await page.locator(slide(71)).evaluate((element) => element.getBoundingClientRect().top / innerHeight);
-		expect(blockTop).toBeLessThan(0.5);
-		if (shots) await page.screenshot({ path: `${shots}/after-jump.png` });
-
-		// The caret lands in the chosen block, so typing goes there.
-		await page.keyboard.insertText("Jumped. ");
-		await expect(page.locator(`${slide(71)} p`).first()).toContainText("Jumped.");
-	});
-
 	test("notes keep the plain editor", async ({ page }) => {
-		await page.goto(`${server.origin}/_editor?documentId=notes%3Aeditor-talk-bar-note`);
+		await page.goto(`${server.origin}/_editor?documentId=notes%3Aeditor-talk-slides-note`);
 		await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible();
-		await expect(page.locator(".editor-talk-bar")).toHaveCount(0);
 		await expect(page.locator("[data-editor-slide-label]")).toHaveCount(0);
 	});
 });
