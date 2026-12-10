@@ -137,7 +137,12 @@ function FootnoteControls({ sourceText }) {
 		const root = editor.getRootElement();
 		if (!found || !root?.contains(document.activeElement)) { setActive(null); return; }
 		const element = editor.getElementByKey(found.key);
-		const box = (element?.querySelector(":scope > .footnote") ?? element)?.getBoundingClientRect();
+		// The site fixes margin notes at 1rem tall, so measure the prose itself.
+		const slot = element?.querySelector(":scope > .footnote") ?? element;
+		const range = slot ? document.createRange() : null;
+		range?.selectNodeContents(slot);
+		const content = range?.getBoundingClientRect();
+		const box = content && (content.width || content.height) ? content : slot?.getBoundingClientRect();
 		if (!box || (!box.width && !box.height)) { setActive(null); return; }
 		// The page numbers footnotes with a CSS counter, so name the number the writer sees.
 		const shown = [...document.querySelectorAll("#local-writing-editor .footnote-container")].indexOf(element) + 1;
