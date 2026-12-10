@@ -28,9 +28,12 @@ test.describe("article selection menu", () => {
 		finally { if (fixture) await fixture.cleanup(); }
 	});
 
+	// Content writes invalidate Astro's dev modules, and Vite answers with a
+	// full-reload over HMR that can land mid-test. HMR is unrelated to formatting.
+	const blockHotReload = (page) => page.routeWebSocket("**", (socket) => socket.close());
+
 	async function openEditor(page, index) {
-		// Content writes invalidate Astro's dev modules; HMR is unrelated to formatting.
-		await page.routeWebSocket("**", (socket) => socket.close());
+		await blockHotReload(page);
 		const destination = `${server.origin}/_editor?documentId=notes:${slugs[index - 1]}`;
 		await expect.poll(async () => {
 			try {
@@ -228,6 +231,7 @@ test.describe("article selection menu", () => {
 
 	test("excludes metadata and protected content, and reopens after dismissal", async ({ page }) => {
 		test.setTimeout(120_000);
+		await blockHotReload(page);
 		await page.goto(`${server.origin}/${slugs[3]}`, { waitUntil: "domcontentloaded" });
 		await page.evaluate(() => {
 			const node = document.querySelector("article p").firstChild;

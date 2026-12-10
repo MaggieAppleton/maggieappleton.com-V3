@@ -13,6 +13,9 @@ const repeatedSentences = [
 ];
 const rewrittenSentence = "People working remotely can shape their daily schedules with more freedom.";
 
+// The long paragraph before the third repeated sentence leaves room for the pinned
+// popover opened from the second marker: its rows wrap on some platforms' text
+// metrics, and the popover must still not cover the third marker below it.
 function documentSource() {
 	return `---
 title: Repetition finder fixture
@@ -37,7 +40,7 @@ Morning routines vary from person to person.
 
 Workplaces also need reliable ways to share updates.
 
-Teams can coordinate through written notes and meetings.
+Teams can coordinate through written notes, shared calendars, recorded demos and a few short meetings that still leave everyone long stretches of uninterrupted time.
 
 ${repeatedSentences[2]}
 `;

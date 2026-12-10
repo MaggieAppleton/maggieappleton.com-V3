@@ -121,13 +121,20 @@ export function LocalLinkDialog() {
 	useEffect(() => {
 		const scrollContainer = wrapper?.closest(".mdxeditor-root-contenteditable");
 		const update = () => editor?.getEditorState().read(() => publishWindowChange(true));
+		// The preview follows selection changes, so clicking a link whose preview was
+		// just dismissed (the caret is already there) would otherwise leave it closed.
+		const reopenOnLinkClick = (event) => {
+			if (event.target.closest?.("a")?.closest('[contenteditable="true"]')) update();
+		};
 		window.addEventListener("resize", update);
 		window.addEventListener("scroll", update);
 		scrollContainer?.addEventListener("scroll", update);
+		wrapper?.addEventListener("click", reopenOnLinkClick);
 		return () => {
 			window.removeEventListener("resize", update);
 			window.removeEventListener("scroll", update);
 			scrollContainer?.removeEventListener("scroll", update);
+			wrapper?.removeEventListener("click", reopenOnLinkClick);
 		};
 	}, [editor, wrapper, publishWindowChange]);
 

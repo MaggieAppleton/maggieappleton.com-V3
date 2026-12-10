@@ -136,7 +136,7 @@ test.describe.serial("the editor never looks like it lost writing", () => {
 		const kept = (await historyReasons("safety-reload")).filter((entry) => entry.reason === "pre-reload");
 		expect(kept).toHaveLength(1);
 		await page.getByRole("button", { name: "History" }).click();
-		await expect(page.getByRole("region", { name: "Version history" })).toContainText("Before a reload");
+		await expect(page.getByRole("complementary", { name: "History" })).toContainText("Before a reload");
 		await shot(page, "4-history-before-a-reload");
 	});
 

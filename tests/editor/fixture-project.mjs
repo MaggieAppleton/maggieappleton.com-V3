@@ -64,10 +64,16 @@ async function cloneDependencies(sourceRoot, projectRoot) {
   const cacheNames = new Set([".astro", ".vite"]);
   const entries = (await readdir(source)).filter((entry) => !cacheNames.has(entry));
   await mkdir(destination);
+  // macOS cp clones with -c; GNU cp spells it --reflink=auto and rejects -c.
+  // Both keep node_modules/.bin symlinks as links, which tools such as tsx need
+  // to resolve their own dependencies.
+  const cloneFlags = process.platform === "darwin" ? ["-cR"] : ["-R", "--reflink=auto"];
   try {
-    await execFileAsync("cp", ["-cR", ...entries.map((entry) => join(source, entry)), destination]);
+    await execFileAsync("cp", [...cloneFlags, ...entries.map((entry) => join(source, entry)), destination]);
   } catch {
-    await cp(source, destination, { recursive: true, dereference: true,
+    await rm(destination, { recursive: true, force: true });
+    await mkdir(destination);
+    await cp(source, destination, { recursive: true, verbatimSymlinks: true,
       force: true, mode: constants.COPYFILE_FICLONE,
       filter: (entry) => !cacheNames.has(relative(source, entry)) });
   }
