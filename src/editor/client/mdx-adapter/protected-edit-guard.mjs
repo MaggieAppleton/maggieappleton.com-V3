@@ -4,8 +4,8 @@ import {
 	$getSelection, $isElementNode, $isNodeSelection, $isRangeSelection, $isTextNode,
 	COMMAND_PRIORITY_CRITICAL, CONTROLLED_TEXT_INSERTION_COMMAND, CUT_COMMAND,
 	DELETE_CHARACTER_COMMAND, DELETE_LINE_COMMAND, DELETE_WORD_COMMAND,
-	DROP_COMMAND, FORMAT_TEXT_COMMAND, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, KEY_ENTER_COMMAND,
-	PASTE_COMMAND, REMOVE_TEXT_COMMAND,
+	DROP_COMMAND, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND,
+	KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, KEY_ENTER_COMMAND, PASTE_COMMAND, REMOVE_TEXT_COMMAND,
 } from "lexical";
 import { isTalkSlide } from "../../source/writing-components.mjs";
 import { $paragraphAtQuoteStart } from "./quote-blocks.mjs";
@@ -51,10 +51,15 @@ function slideKeyOf(node) {
 	return null;
 }
 
-/** A range from one talk slide into another, or between a slide and the prose around it. */
+/**
+ * A range that reaches beyond one talk slide: from one slide into another, between
+ * a slide and the prose around it, or around whole slides from outside them.
+ */
 function rangeSpansSlides(selection) {
-	return $isRangeSelection(selection) && !selection.isCollapsed()
-		&& slideKeyOf(selection.anchor.getNode()) !== slideKeyOf(selection.focus.getNode());
+	if (!$isRangeSelection(selection) || selection.isCollapsed()) return false;
+	const slide = slideKeyOf(selection.anchor.getNode());
+	return slideKeyOf(selection.focus.getNode()) !== slide
+		|| selection.getNodes().some((node) => slideKeyOf(node) !== slide);
 }
 
 /**
@@ -124,9 +129,12 @@ export function registerProtectedEditGuard(editor, report = reportBlocked) {
 	guard(DELETE_WORD_COMMAND, (backward) => backward);
 	guard(DELETE_LINE_COMMAND, (backward) => backward);
 	guard(REMOVE_TEXT_COMMAND, (event) => event?.inputType?.includes("Backward") ?? false);
-	for (const command of [CUT_COMMAND, PASTE_COMMAND, CONTROLLED_TEXT_INSERTION_COMMAND, KEY_ENTER_COMMAND]) {
+	// Enter arrives as KEY_ENTER_COMMAND from keydown, or straight as an insert
+	// command from beforeinput; either replaces the selection before splitting it.
+	const splits = new Set([KEY_ENTER_COMMAND, INSERT_PARAGRAPH_COMMAND, INSERT_LINE_BREAK_COMMAND]);
+	for (const command of [CUT_COMMAND, PASTE_COMMAND, CONTROLLED_TEXT_INSERTION_COMMAND, ...splits]) {
 		cleanups.push(editor.registerCommand(command, (event) => {
-			const protectedEdit = command !== KEY_ENTER_COMMAND && wouldReplaceProtected();
+			const protectedEdit = !splits.has(command) && wouldReplaceProtected();
 			if (!protectedEdit && !rangeSpansSlides($getSelection())) return false;
 			event?.preventDefault?.();
 			report(protectedEdit ? PROTECTED_MESSAGE : SLIDE_MESSAGE);

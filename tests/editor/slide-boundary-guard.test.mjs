@@ -3,8 +3,10 @@ import test from "node:test";
 import {
   createEditor, $createParagraphNode, $createTextNode, $getRoot, $createRangeSelection,
   $setSelection, ElementNode, CONTROLLED_TEXT_INSERTION_COMMAND, KEY_BACKSPACE_COMMAND,
-  KEY_DELETE_COMMAND, KEY_ENTER_COMMAND,
+  KEY_DELETE_COMMAND, KEY_ENTER_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND,
+  REMOVE_TEXT_COMMAND, $getRoot as getRoot,
 } from "lexical";
+import { registerRichText } from "@lexical/rich-text";
 import { registerProtectedEditGuard } from "../../src/editor/client/mdx-adapter/protected-edit-guard.mjs";
 
 // Stands in for WritingJsxNode: the guard recognises slides by type and attributes.
@@ -23,9 +25,11 @@ class StubWritingJsx extends ElementNode {
 
 const slide = (number) => new StubWritingJsx("div", [{ name: "data-slide", value: String(number) }]);
 
-function setup() {
+function setup({ richText = false } = {}) {
   globalThis.document ??= { createElement: () => ({}) };
   const editor = createEditor({ nodes: [StubWritingJsx], onError: (error) => { throw error; } });
+  // Lexical's own handlers, so an unguarded command really edits the document.
+  if (richText) registerRichText(editor);
   const reports = [];
   registerProtectedEditGuard(editor, (message) => reports.push(message));
   const keys = {};
@@ -92,4 +96,55 @@ test("a selection within one slide can be replaced", () => {
   assert.equal(editor.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, "replacement"), false);
   select(editor, keys["Slide 1 first."], 0, keys["Slide 1 second."], 5);
   assert.equal(editor.dispatchCommand(KEY_ENTER_COMMAND, event()), false);
+});
+
+function selectRoot(editor, anchorOffset, focusOffset) {
+  editor.update(() => {
+    const root = getRoot();
+    const selection = $createRangeSelection();
+    selection.anchor.set(root.getKey(), anchorOffset, "element");
+    selection.focus.set(root.getKey(), focusOffset, "element");
+    $setSelection(selection);
+  }, { discrete: true });
+}
+
+// Commands update the editor asynchronously; commit them before reading.
+const flush = (editor) => editor.update(() => {}, { discrete: true });
+const slideCount = (editor) => {
+  flush(editor);
+  return editor.getEditorState().read(() =>
+    getRoot().getChildren().filter((node) => node.getType() === "writing-jsx").length);
+};
+
+const slideTexts = (editor) => {
+  flush(editor);
+  return editor.getEditorState().read(() => getRoot().getChildren().map((node) => node.getTextContent()));
+};
+
+test("a selection enclosing whole slides from outside them cannot remove them", () => {
+  const { editor } = setup({ richText: true });
+  selectRoot(editor, 0, 2);
+  assert.equal(editor.dispatchCommand(REMOVE_TEXT_COMMAND, { inputType: "deleteContentBackward" }), true);
+  assert.equal(slideCount(editor), 2);
+  selectRoot(editor, 0, 2);
+  assert.equal(editor.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, "replacement"), true);
+  assert.equal(slideCount(editor), 2);
+});
+
+test("Enter from beforeinput cannot split a selection across slides", () => {
+  for (const [command, payload] of [[INSERT_PARAGRAPH_COMMAND, undefined], [INSERT_LINE_BREAK_COMMAND, false]]) {
+    const { editor, keys } = setup({ richText: true });
+    const before = slideTexts(editor);
+    select(editor, keys["Slide 1 second."], 3, keys["Slide 2 first."], 5);
+    editor.dispatchCommand(command, payload);
+    assert.deepEqual(slideTexts(editor), before, String(command.type));
+  }
+});
+
+test("Enter from beforeinput inside one slide is left to the editor", () => {
+  const { editor, keys } = setup({ richText: true });
+  select(editor, keys["Slide 1 first."], 5);
+  editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
+  flush(editor);
+  assert.equal(editor.getEditorState().read(() => getRoot().getFirstChild().getChildrenSize()), 3);
 });
