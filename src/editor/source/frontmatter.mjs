@@ -50,6 +50,9 @@ export function frontmatterPatches(frontmatter, metadataPatch = {}, { allowBlank
 		const pair = frontmatter.document.contents.items.find((item) => item.key?.value === key);
 		if (!pair) {
 			if (key === "title") throw new Error("Title field is missing");
+			// An empty Description field is not a description. Adding `description: ""`
+			// would change a file the writer never touched.
+			if (!metadataPatch[key].trim()) continue;
 			missing.push(`${key}: ${scalar(metadataPatch[key])}`);
 			continue;
 		}

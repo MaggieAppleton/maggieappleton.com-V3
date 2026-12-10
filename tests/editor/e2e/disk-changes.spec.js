@@ -134,6 +134,8 @@ test.describe.serial("the local editor with outside file changes", () => {
 		await expect.poll(() => disk("disk-recover"), { timeout: 20_000 }).toContain("Third paragraph. Unsaved recovery words.");
 		expect(await disk("disk-recover")).toContain("Disk changed meanwhile.");
 		await expect(body(next)).toContainText("Unsaved recovery words.");
+		// Recovering writing leaves frontmatter the writer never touched alone.
+		expect(await disk("disk-recover")).not.toContain("description:");
 	});
 
 	test("typed MDX punctuation saves as prose and reopens", async ({ page }) => {

@@ -238,6 +238,22 @@ test("adds an absent note description without changing the existing frontmatter"
   );
 });
 
+test("a blank description is not added to frontmatter that has none", () => {
+  const fixture = [
+    "---",
+    'title: "No description yet"',
+    "type: note",
+    "---",
+    "",
+    "Body remains untouched.",
+    "",
+  ].join("\n");
+  const document = createSourceDocument(fixture);
+  for (const description of ["", "  "]) {
+    assert.equal(serializeSourceDocument(document, { metadataPatch: { title: "No description yet", description } }), fixture);
+  }
+});
+
 test("inserts, deletes, and reorders paragraphs without rewriting untouched siblings", () => {
   const fixture = [
     "---",
