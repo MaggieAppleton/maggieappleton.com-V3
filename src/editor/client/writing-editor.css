@@ -761,9 +761,10 @@ html[data-editor-drawer-open] .editor-reading-metrics { right: calc(min(360px, 1
 .editor-fm-option.is-new strong { color: var(--color-black); font-weight: 600; }
 .editor-fm-option-count { color: var(--color-gray-500); font-variant-numeric: tabular-nums; }
 
-.editor-fm-dates { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; }
+.editor-fm-dates { display: grid; grid-template-columns: auto minmax(8.5em, 1fr) auto; align-items: center; gap: 8px 10px; }
 .editor-fm-date { display: contents; }
-.editor-fm-date label { color: var(--color-gray-800); }
+.editor-fm-date label { color: var(--color-gray-800); white-space: nowrap; }
+.editor-fm-date input { width: 100%; }
 .editor-fm-date input {
 	flex: 1;
 	min-width: 0;
@@ -787,7 +788,9 @@ html[data-editor-drawer-open] .editor-reading-metrics { right: calc(min(360px, 1
 	transition: background var(--dur-micro, 120ms) ease;
 }
 .editor-drawer .editor-fm-today:hover:not(:disabled) { background: var(--color-cream); }
-.editor-drawer .editor-fm-today:disabled { cursor: default; border-color: transparent; color: var(--color-gray-500); }
+.editor-drawer .editor-fm-today { min-width: 6.6em; text-align: center; }
+/* Already today: the same pill, quieter, so the row never changes width. */
+.editor-drawer .editor-fm-today:disabled { cursor: default; background: var(--color-cream); color: var(--color-gray-600); }
 @media (prefers-reduced-motion: reduce) {
 	.editor-fm-chip { animation: none; }
 	.editor-fm-switch-thumb, .editor-fm-switch { transition-duration: 1ms; }
