@@ -6,7 +6,6 @@ export const ACADEMIC_REFERENCE = "AcademicReference";
 export const ACADEMIC_FIELDS = ["title", "href", "year", "authors", "abstract"];
 export const REQUIRED_ACADEMIC_FIELDS = ["title", "href", "year", "authors"];
 const FIELD_SET = new Set(ACADEMIC_FIELDS);
-const IMPORT_PATTERN = /^\s*import\s+AcademicReference\s+from\s+["'][^"'\n]*AcademicReference\.astro["'];?[ \t]*$/mu;
 
 /**
  * A citation the editor can rewrite: string attributes it knows, and a plain
@@ -177,48 +176,96 @@ export function normalizeAcademicInput(value) {
 	return httpUrl(text);
 }
 
-export function hasAcademicImport(source) {
-	return IMPORT_PATTERN.test(source);
+const COMPONENT_PATH = `components/mdx/${ACADEMIC_REFERENCE}.astro`;
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/** The content-relative path ("essays/foo/bar.mdx") of a file under src/content. */
+export function contentPathOf(filePath) {
+	const normalized = String(filePath ?? "").replaceAll("\\", "/");
+	const marker = "/src/content/";
+	const at = normalized.lastIndexOf(marker);
+	return at < 0 ? null : normalized.slice(at + marker.length);
 }
 
-function containsAcademicReference(node) {
+/**
+ * The exact import specifier from a document at src/content/<contentPath> to
+ * src/components/mdx/AcademicReference.astro, e.g. "../../../components/…" for
+ * essays/foo/bar.mdx.
+ */
+export function academicImportSpecifier(contentPath) {
+	const segments = String(contentPath ?? "").replaceAll("\\", "/").split("/");
+	if (segments.length < 2 || segments.some((segment) => !segment || segment === "." || segment === "..")) return null;
+	// From src/content/<dirs…>/file.mdx: one ".." per directory, plus one out of src/content.
+	return `${"../".repeat(segments.length)}${COMPONENT_PATH}`;
+}
+
+export function academicImportStatement(specifier) {
+	return `import ${ACADEMIC_REFERENCE} from "${specifier}";`;
+}
+
+function importLinePattern(specifier, flags = "mu") {
+	const target = specifier ? escapeRegExp(specifier) : `[^"'\\n]*${escapeRegExp(`${ACADEMIC_REFERENCE}.astro`)}`;
+	return new RegExp(`^[ \\t]*import\\s+${ACADEMIC_REFERENCE}\\s+from\\s+(["'])${target}\\1;?[ \\t]*$`, flags);
+}
+
+const esmNodes = (document) => document.body.children.filter((node) => node.type === "mdxjsEsm" && node.position);
+
+/** Whether the document's ESM binds AcademicReference (any specifier, when none is given). */
+export function hasAcademicImport(document, specifier = null) {
+	return esmNodes(document).some((node) => importLinePattern(specifier).test(node.value));
+}
+
+export function containsAcademicReference(node) {
 	if (node?.type === "mdxJsxTextElement" || node?.type === "mdxJsxFlowElement") {
 		if (node.name === ACADEMIC_REFERENCE) return true;
 	}
 	return (node?.children ?? []).some(containsAcademicReference);
 }
 
-function importStatement(esmSources) {
+function inferredSpecifier(esmSources) {
 	for (const value of esmSources) {
-		const prefix = value.match(/from\s+["']((?:\.\.?\/)+)components\/mdx\//u)?.[1]
-			?? value.match(/from\s+["']((?:\.\.?\/)+)components\//u)?.[1];
-		if (prefix) return `import ${ACADEMIC_REFERENCE} from "${prefix}components/mdx/${ACADEMIC_REFERENCE}.astro";`;
+		const prefix = value.match(/from\s+["']((?:\.\.\/)+)components\//u)?.[1];
+		if (prefix) return `${prefix}${COMPONENT_PATH}`;
 	}
-	return `import ${ACADEMIC_REFERENCE} from "../../components/mdx/${ACADEMIC_REFERENCE}.astro";`;
+	return `../../${COMPONENT_PATH}`;
 }
 
 /**
  * Add the component import a newly cited document needs. It goes after the
- * last authored import, or after the frontmatter when there is none.
- * `document` is a parsed source document of `source`.
+ * last authored import, or after the frontmatter (followed by a blank line)
+ * when there is none. `document` is a parsed source document of `source`;
+ * `specifier` is the exact path from academicImportSpecifier.
  */
-export function withAcademicImport(source, document, { original = null } = {}) {
+export function withAcademicImport(source, document, { original = null, specifier = null } = {}) {
 	// Authored citations without an import are the author's arrangement; only a
 	// document gaining its first citation needs one added.
-	if (!containsAcademicReference(document.body) || hasAcademicImport(source)
-		|| (original && containsAcademicReference(original))) return { source, statement: null };
-	const esm = document.body.children.filter((node) => node.type === "mdxjsEsm" && node.position);
-	const statement = importStatement(esm.map((node) => node.value));
+	if (!containsAcademicReference(document.body) || hasAcademicImport(document)
+		|| (original && containsAcademicReference(original))) return { source, statement: null, specifier: null };
+	const esm = esmNodes(document);
+	const target = specifier ?? inferredSpecifier(esm.map((node) => node.value));
+	const statement = academicImportStatement(target);
 	const lineBreak = source.includes("\r\n") ? "\r\n" : "\n";
 	if (esm.length) {
 		const end = esm.at(-1).position.end.offset;
-		return { source: source.slice(0, end) + lineBreak + statement + source.slice(end), statement };
+		return { source: source.slice(0, end) + lineBreak + statement + source.slice(end), statement, specifier: target };
 	}
 	const end = document.frontmatter.region.closingStart + 3;
-	return { source: source.slice(0, end) + lineBreak + lineBreak + statement + source.slice(end), statement };
+	// An import needs a blank line before the prose, or MDX reads the prose as ESM.
+	const rest = source.slice(end).replace(/^(?:\r?\n)*/u, "");
+	return { source: source.slice(0, end) + lineBreak + lineBreak + statement + lineBreak + lineBreak + rest,
+		statement, specifier: target };
 }
 
-/** Remove one import line this editor added, for comparing the rest of the authored ESM. */
-export function withoutAddedAcademicImport(esmValue) {
-	return esmValue.replace(/(?:\r?\n)?^[ \t]*import\s+AcademicReference\s+from\s+["'][^"'\n]*AcademicReference\.astro["'];?[ \t]*$/mu, "");
+/** Remove the import line for this exact specifier, for comparing the rest of the authored ESM. */
+export function withoutAcademicImport(esmValue, specifier) {
+	const pattern = importLinePattern(specifier);
+	const match = pattern.exec(esmValue);
+	if (!match) return esmValue;
+	let start = match.index;
+	let end = match.index + match[0].length;
+	// Take one line break with the line: the one before it, or after it when it is first.
+	const before = esmValue.slice(0, start).match(/\r?\n$/u)?.[0];
+	if (before) start -= before.length;
+	else end += esmValue.slice(end).match(/^\r?\n/u)?.[0].length ?? 0;
+	return esmValue.slice(0, start) + esmValue.slice(end);
 }

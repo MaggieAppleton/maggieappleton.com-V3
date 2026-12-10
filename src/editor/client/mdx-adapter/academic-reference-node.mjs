@@ -231,10 +231,11 @@ export function $deleteAcademicReference(key) {
 	if (!$isAcademicReferenceNode(node)) return false;
 	const previous = node.getPreviousSibling();
 	const next = node.getNextSibling();
-	if ($isTextNode(previous) && $isTextNode(next) && /\($/u.test(previous.getTextContent())
-		&& /^\)/u.test(next.getTextContent())) {
-		const before = previous.getTextContent().replace(/\s*\($/u, "");
-		const after = next.getTextContent().slice(1);
+	// "(<cite>)" and "( <cite> )" both leave no empty parentheses behind.
+	if ($isTextNode(previous) && $isTextNode(next) && /\(\s*$/u.test(previous.getTextContent())
+		&& /^\s*\)/u.test(next.getTextContent())) {
+		const before = previous.getTextContent().replace(/\s*\(\s*$/u, "");
+		const after = next.getTextContent().replace(/^\s*\)/u, "");
 		node.remove();
 		if (after) next.setTextContent(after); else next.remove();
 		if (before) {

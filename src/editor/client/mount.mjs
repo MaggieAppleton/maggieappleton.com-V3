@@ -280,7 +280,8 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 		await keepInHistory(browserCopy(session.snapshot()), "pre-restore");
 		try {
 			const recoveredAdapter = createRecoveryAdapter({ candidate,
-				originalSource: boot.document.source, originalRegistry: originalRegistry.current });
+				originalSource: boot.document.source, originalRegistry: originalRegistry.current,
+				academicImport: boot.document.academicImport ?? null });
 			const recovered = { ...createSourceDocument(candidate.source).metadata, ...candidate.metadataPatch };
 			session.restoreRecovery(candidate);
 			setDiscarded(session.discardedCopies());
@@ -531,7 +532,8 @@ export function mountWritingEditor() {
 	const boot = JSON.parse(bootElement.textContent);
 	let adapter;
 	try {
-		adapter = createEditorAdapter({ source: boot.document.source, renderedRoot: original });
+		adapter = createEditorAdapter({ source: boot.document.source, renderedRoot: original,
+			academicImport: boot.document.academicImport ?? null });
 	} catch (failure) {
 		const dockHost = document.createElement("div");
 		dockHost.id = "local-editor-dock-fallback";

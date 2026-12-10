@@ -111,6 +111,9 @@ test("reads a known document with stable worktree identity and changes it across
   assert.notEqual(firstRead.worktreeId, secondRead.worktreeId);
   assert.equal(versionedRead.source, versionedEssaySource);
   assert.equal(versionedRead.previewUrl, "/v2/thinking");
+  // A first citation's import is exact for each file's depth under src/content.
+  assert.equal(firstRead.academicImport, "../../components/mdx/AcademicReference.astro");
+  assert.equal(versionedRead.academicImport, "../../../components/mdx/AcademicReference.astro");
 });
 
 test("saves an exact candidate and preserves request identity", async (t) => {

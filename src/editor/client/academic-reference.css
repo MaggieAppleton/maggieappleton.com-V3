@@ -11,6 +11,7 @@
 	line-height: inherit;
 	position: relative;
 	white-space: nowrap;
+	word-break: break-all;
 	color: var(--color-bright-crimson);
 	text-decoration: none;
 	border-radius: 2px;
@@ -19,6 +20,8 @@
 	display: inline-block;
 	white-space: normal;
 	transition: all 0.5s cubic-bezier(0.2, 1, 0.8, 1);
+	/* As on the site, a long unbroken label wraps instead of overflowing the column. */
+	word-break: break-all;
 }
 .editor-academic-ref:hover span { transform: translate3d(0, -1px, 0); color: var(--color-bright-crimson); }
 .editor-academic-ref svg { position: relative; top: 2px; flex: none; }

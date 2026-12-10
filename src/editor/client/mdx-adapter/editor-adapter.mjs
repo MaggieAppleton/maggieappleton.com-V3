@@ -22,7 +22,7 @@ import { AcademicReferenceNode } from "./academic-reference-node.mjs";
 
 /** One production adapter for the live page and the actual-engine corpus harness. */
 export function createEditorAdapter({ source, renderedRoot = null, renderedRegistry = null,
-	renderedRegionKeys = null }) {
+	renderedRegionKeys = null, academicImport = null }) {
 	const sourceDocument = createSourceDocument(source);
 	const bodyOffset = sourceDocument.body.children[0]?.position?.start?.offset ?? source.length;
 	const identity = createIdentityAdapter(sourceDocument, bodyOffset);
@@ -90,7 +90,8 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 	}
 	function exportSource(metadataPatch = {}) {
 		const body = exportBody();
-		const { source: bodySource, parsed: bodyParse } = serializeSourceDocumentWithParse(sourceDocument, { body });
+		const { source: bodySource, parsed: bodyParse } = serializeSourceDocumentWithParse(sourceDocument,
+			{ body, academicImportSpecifier: academicImport });
 		let metadataSource = acknowledgedDocument.source;
 		for (const patch of frontmatterPatches(acknowledgedDocument.frontmatter, metadataPatch)
 			.sort((a, b) => b.start - a.start)) {

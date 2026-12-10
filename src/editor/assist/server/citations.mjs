@@ -36,8 +36,47 @@ function publicIp(address) {
 			(a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
 			(a === 203 && b === 0 && c === 113));
 	}
-	if (family === 6) return /^[23][0-9a-f]{3}:/i.test(address) && !/^2001:db8:/i.test(address);
+	if (family === 6) return publicIpv6(address);
 	return false;
+}
+
+/** Eight 16-bit groups of an IPv6 address, or null. Embedded IPv4 tails are expanded. */
+export function ipv6Groups(address) {
+	let text = String(address).toLowerCase().split("%")[0];
+	const v4 = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+	if (v4) {
+		if (isIP(v4[2]) !== 4) return null;
+		const [a, b, c, d] = v4[2].split(".").map(Number);
+		text = `${v4[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+	}
+	const halves = text.split("::");
+	if (halves.length > 2) return null;
+	const parse = (part) => (part ? part.split(":") : []);
+	const head = parse(halves[0]);
+	const tail = halves.length === 2 ? parse(halves[1]) : [];
+	const missing = 8 - head.length - tail.length;
+	if (halves.length === 1 ? head.length !== 8 : missing < 1) return null;
+	const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...tail];
+	if (groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+	return groups.map((group) => parseInt(group, 16));
+}
+
+/**
+ * Global unicast (2000::/3) minus the special-use blocks inside it: IETF
+ * protocol assignments 2001::/23 (Teredo, benchmarking, ORCHID, ORCHIDv2),
+ * documentation 2001:db8::/32 and 3fff::/20, and 6to4 2002::/16, whose
+ * embedded IPv4 address could be private.
+ */
+function publicIpv6(address) {
+	const groups = ipv6Groups(address);
+	if (!groups) return false;
+	const [a, b] = groups;
+	if (a < 0x2000 || a > 0x3fff) return false;
+	if (a === 0x2001 && b < 0x0200) return false;
+	if (a === 0x2001 && b === 0x0db8) return false;
+	if (a === 0x2002) return false;
+	if (a === 0x3fff && b < 0x1000) return false;
+	return true;
 }
 
 export function publicCitationUrl(value) {
@@ -298,50 +337,101 @@ const RESOURCE_TYPES = {
 };
 
 /** Fetch a public resource (HTML, JSON or XML) through the same SSRF guards. */
+const REQUEST_DEADLINE_MS = 7000;
+
+function timeoutError() {
+	return Object.assign(new Error("Source request timed out"), { code: "citation_source_timeout" });
+}
+
+/** Settle with `promise`, or reject as soon as `signal` aborts. */
+function untilAborted(promise, signal) {
+	if (signal.aborted) return Promise.reject(signal.reason);
+	return new Promise((resolve, reject) => {
+		const abort = () => reject(signal.reason);
+		signal.addEventListener("abort", abort, { once: true });
+		Promise.resolve(promise).then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+	});
+}
+
+/**
+ * Fetch a public resource (HTML, JSON or XML) through the same SSRF guards.
+ * One deadline covers every DNS lookup, redirect, header and body byte.
+ */
 export async function fetchCitationResource(input, { signal, redirects = 2, kind = "html", resolveHost = lookup,
-	get = (url, options, onResponse) => (url.protocol === "https:" ? https : http).get(url, options, onResponse) } = {}) {
+	get = (url, options, onResponse) => (url.protocol === "https:" ? https : http).get(url, options, onResponse),
+	deadlineMs = REQUEST_DEADLINE_MS } = {}) {
 	const expected = RESOURCE_TYPES[kind];
 	if (!expected) throw new TypeError(`Unknown citation resource kind ${kind}`);
+	const deadline = new AbortController();
+	const timer = setTimeout(() => deadline.abort(timeoutError()), deadlineMs);
+	const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+	try {
+		return await fetchWithin(input, { signal: combined, redirects, expected, kind, resolveHost, get });
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+async function fetchWithin(input, { signal, redirects, expected, kind, resolveHost, get }) {
 	const url = publicCitationUrl(input);
 	if (!url) throw invalid("A public source URL is required");
 	const hostname = url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname;
-	const addresses = await resolveHost(hostname, { all: true });
+	const addresses = await untilAborted(resolveHost(hostname, { all: true }), signal);
 	const selected = addresses.find((entry) => publicIp(entry.address));
 	if (!selected || addresses.some((entry) => !publicIp(entry.address))) throw invalid("Source URL resolves outside the public internet");
 	return new Promise((resolve, reject) => {
+		let response = null;
+		let settled = false;
+		const finish = (fn, value) => {
+			if (settled) return;
+			settled = true;
+			signal.removeEventListener("abort", abort);
+			fn(value);
+		};
+		const fail = (error) => finish(reject, error);
+		const abort = () => {
+			fail(signal.reason ?? timeoutError());
+			response?.destroy?.();
+			request?.destroy?.();
+		};
 		const request = get(url, {
-			signal, timeout: 7000, headers: { Accept: expected.accept, "User-Agent": "maggieappleton.com local editor citation lookup" },
+			signal, timeout: REQUEST_DEADLINE_MS,
+			headers: { Accept: expected.accept, "User-Agent": "maggieappleton.com local editor citation lookup" },
 			// Node's happy-eyeballs connect asks for every address ({ all: true }).
 			lookup: (_host, options, callback) => options?.all
 				? callback(null, [{ address: selected.address, family: selected.family }])
 				: callback(null, selected.address, selected.family),
-		}, (response) => {
-			if ([301, 302, 303, 307, 308].includes(response.statusCode) && redirects > 0 && response.headers.location) {
-				response.resume();
+		}, (incoming) => {
+			response = incoming;
+			if ([301, 302, 303, 307, 308].includes(incoming.statusCode) && redirects > 0 && incoming.headers.location) {
+				incoming.resume();
 				let next;
-				try { next = new URL(response.headers.location, url).href; }
-				catch { reject(new Error("Source redirect URL is invalid")); return; }
-				fetchCitationResource(next, { signal, redirects: redirects - 1, kind, resolveHost, get }).then(resolve, reject);
+				try { next = new URL(incoming.headers.location, url).href; }
+				catch { fail(new Error("Source redirect URL is invalid")); return; }
+				fetchWithin(next, { signal, redirects: redirects - 1, expected, kind, resolveHost, get })
+					.then((value) => finish(resolve, value), fail);
 				return;
 			}
-			if (response.statusCode !== 200 || !expected.type.test(response.headers["content-type"] ?? "")) {
-				response.resume(); reject(new Error(expected.error)); return;
+			if (incoming.statusCode !== 200 || !expected.type.test(incoming.headers["content-type"] ?? "")) {
+				incoming.resume(); fail(new Error(expected.error)); return;
 			}
 			const chunks = [];
 			let bytes = 0;
-			response.on("data", (chunk) => {
+			incoming.on("data", (chunk) => {
 				bytes += chunk.length;
-				if (bytes > MAX_PAGE_BYTES) { response.destroy(new Error("Source page is too large")); return; }
+				if (bytes > MAX_PAGE_BYTES) { incoming.destroy(new Error("Source page is too large")); return; }
 				chunks.push(chunk);
 			});
-			response.on("end", () => {
+			incoming.on("end", () => {
 				const body = Buffer.concat(chunks).toString("utf8");
-				resolve(kind === "html" ? { html: body, url: url.href } : { body, url: url.href });
+				finish(resolve, kind === "html" ? { html: body, url: url.href } : { body, url: url.href });
 			});
-			response.on("error", reject);
+			incoming.on("error", fail);
 		});
-		request.on("timeout", () => request.destroy(new Error("Source request timed out")));
-		request.on("error", reject);
+		if (signal.aborted) { abort(); return; }
+		signal.addEventListener("abort", abort, { once: true });
+		request.on("timeout", () => request.destroy(timeoutError()));
+		request.on("error", fail);
 	});
 }
 

@@ -5,7 +5,9 @@ import { $createParagraphNode, $createRangeSelection, $createTextNode, $getRoot,
 import { createSourceDocument, serializeSourceDocument } from "../../src/editor/source/document.mjs";
 import { isProtected } from "../../src/editor/source/source-ledger.mjs";
 import {
+	academicImportSpecifier,
 	academicReferenceFields,
+	contentPathOf,
 	academicReferenceMdast,
 	attributeSource,
 	displayFields,
@@ -28,6 +30,7 @@ import {
 import { assertPermittedSourceChange } from "../../src/editor/server/validate-document.mjs";
 
 const IMPORT = 'import AcademicReference from "../../components/mdx/AcademicReference.astro";';
+const NOTE_RECORD = { collection: "notes", path: "/garden/src/content/notes/example.mdx" };
 const frontmatter = ["---", 'title: "Example"', "type: note", 'startDate: "2026-12-01"', 'updated: "2026-12-01"',
 	"growthStage: seedling", "---", ""].join("\n");
 const esterman = '<AcademicReference title="Models of sustained attention" href="https://doi.org/10.1016/j.copsyc.2019.03.005" year="2019" authors="Michael Esterman and David Rothlein">Esterman and Rothlein, 2019</AcademicReference>';
@@ -159,13 +162,13 @@ test("without imports, the citation import goes right after the frontmatter; exi
 test("the save validator accepts the added citation import but no other ESM change", async () => {
 	const original = `${frontmatter}\nPlain prose.\n`;
 	const candidate = `${frontmatter}\n${IMPORT}\n\nPlain prose. <AcademicReference title="T" href="https://a.example" year="2025" authors="H Lee">Lee, 2025</AcademicReference>\n`;
-	await assertPermittedSourceChange({ originalSource: original, candidateSource: candidate, record: { collection: "notes" } });
+	await assertPermittedSourceChange({ originalSource: original, candidateSource: candidate, record: NOTE_RECORD });
 	await assert.rejects(assertPermittedSourceChange({ originalSource: original,
-		candidateSource: candidate.replace(IMPORT, `${IMPORT}\nimport Other from "./Other.astro";`), record: { collection: "notes" } }),
+		candidateSource: candidate.replace(IMPORT, `${IMPORT}\nimport Other from "./Other.astro";`), record: NOTE_RECORD }),
 	/Protected MDX source changed/);
 	// Editing an authored citation's props is a permitted writing change now.
 	await assertPermittedSourceChange({ originalSource: cited,
-		candidateSource: cited.replace('year="2019"', 'year="2020"'), record: { collection: "notes" } });
+		candidateSource: cited.replace('year="2019"', 'year="2020"'), record: NOTE_RECORD });
 });
 
 test("label suggestions follow Maggie's Author, Year style", () => {
@@ -263,4 +266,100 @@ test("a citation added at the caret goes in parentheses; selected text becomes t
 	assert.equal(insertAt("over a fortnight ", "."), "over a fortnight (Esterman and Rothlein, 2019).");
 	assert.equal(insertAt("the task (", ")."), "the task (Esterman and Rothlein, 2019).");
 	assert.equal(insertAt("shown by ", " here.", "these authors"), "shown by Esterman and Rothlein, 2019 here.");
+});
+
+test("the import specifier is the exact relative path from the document to the component", () => {
+	assert.equal(contentPathOf("/garden/src/content/essays/foo/bar.mdx"), "essays/foo/bar.mdx");
+	assert.equal(contentPathOf("C:\\garden\\src\\content\\notes\\a.mdx"), "notes/a.mdx");
+	assert.equal(contentPathOf("/garden/elsewhere/a.mdx"), null);
+	assert.equal(academicImportSpecifier("notes/a.mdx"), "../../components/mdx/AcademicReference.astro");
+	assert.equal(academicImportSpecifier("essays/foo/bar.mdx"), "../../../components/mdx/AcademicReference.astro");
+	assert.equal(academicImportSpecifier("essays/a/b/c.mdx"), "../../../../components/mdx/AcademicReference.astro");
+	for (const bad of [null, "", "a.mdx", "notes/../x.mdx", "notes//x.mdx"]) assert.equal(academicImportSpecifier(bad), null, bad);
+});
+
+const newCitation = () => academicReferenceMdast({ label: "Lee, 2025", title: "T", href: "https://a.example",
+	year: "2025", authors: "H Lee" });
+const leeSource = '<AcademicReference title="T" href="https://a.example" year="2025" authors="H Lee">Lee, 2025</AcademicReference>';
+
+test("a nested document's first citation imports from its own depth, even beside imports from elsewhere", () => {
+	const source = `${frontmatter}\nimport Local from "./Local.astro";\n\nPlain prose.\n`;
+	const document = createSourceDocument(source);
+	const body = structuredClone(document.body);
+	body.children.at(-1).children.push({ type: "text", value: " " }, newCitation());
+	const specifier = academicImportSpecifier("essays/versioned/v2.mdx");
+	const result = serializeSourceDocument(document, { body, academicImportSpecifier: specifier });
+	assert.equal(result, `${frontmatter}\nimport Local from "./Local.astro";\nimport AcademicReference from "../../../components/mdx/AcademicReference.astro";\n\nPlain prose. ${leeSource}\n`);
+});
+
+test("prose right after the frontmatter is kept apart from an added import by a blank line", () => {
+	for (const gap of ["", "\n", "\n\n\n"]) {
+		const source = `${frontmatter}${gap}Plain prose.\n`;
+		const document = createSourceDocument(source);
+		const body = structuredClone(document.body);
+		body.children[0].children.push({ type: "text", value: " " }, newCitation());
+		const result = serializeSourceDocument(document, { body, academicImportSpecifier: academicImportSpecifier("notes/a.mdx") });
+		assert.equal(result, `${frontmatter}\n${IMPORT}\n\nPlain prose. ${leeSource}\n`, JSON.stringify(gap));
+		const reparsed = createSourceDocument(result);
+		assert.deepEqual(reparsed.body.children.map((node) => node.type), ["mdxjsEsm", "paragraph"]);
+	}
+});
+
+test("the validator allows only the canonical import, and only for a document that now cites", async () => {
+	const original = `${frontmatter}\nPlain prose.\n`;
+	const cites = `${frontmatter}\n${IMPORT}\n\nPlain prose. ${leeSource}\n`;
+	await assertPermittedSourceChange({ originalSource: original, candidateSource: cites, record: NOTE_RECORD });
+	const nested = { collection: "notes", path: "/garden/src/content/notes/versioned/v2.mdx" };
+	await assert.rejects(assertPermittedSourceChange({ originalSource: original, candidateSource: cites, record: nested }),
+		/Protected MDX source changed/, "the wrong depth for this file");
+	await assertPermittedSourceChange({ originalSource: original, record: nested,
+		candidateSource: cites.replace("../../components", "../../../components") });
+	const elsewhere = cites.replace("../../components/mdx/AcademicReference.astro", "../../evil/AcademicReference.astro");
+	await assert.rejects(assertPermittedSourceChange({ originalSource: original, candidateSource: elsewhere, record: NOTE_RECORD }),
+		/Protected MDX source changed/, "another file named AcademicReference.astro");
+	const importOnly = `${frontmatter}\n${IMPORT}\n\nPlain prose.\n`;
+	await assert.rejects(assertPermittedSourceChange({ originalSource: original, candidateSource: importOnly, record: NOTE_RECORD }),
+		/Protected MDX source changed/, "an import without a citation");
+	await assert.rejects(assertPermittedSourceChange({ originalSource: original, candidateSource: cites,
+		record: { collection: "notes" } }), /Protected MDX source changed/, "no known file path, no import change");
+});
+
+test("undoing the first citation after it autosaved drops the unused import, and saves", async () => {
+	// The editor loaded the file without citations; autosave then wrote the citation and its import.
+	const loaded = `${frontmatter}\nPlain prose.\n`;
+	const saved = `${frontmatter}\n${IMPORT}\n\nPlain prose. ${leeSource}\n`;
+	await assertPermittedSourceChange({ originalSource: loaded, candidateSource: saved, record: NOTE_RECORD });
+	const document = createSourceDocument(loaded);
+	const undone = serializeSourceDocument(document, { body: structuredClone(document.body),
+		academicImportSpecifier: academicImportSpecifier("notes/example.mdx") });
+	assert.equal(undone, loaded);
+	await assertPermittedSourceChange({ originalSource: saved, candidateSource: undone, record: NOTE_RECORD });
+	// Removing the import while a citation remains would break the page.
+	await assert.rejects(assertPermittedSourceChange({ originalSource: saved,
+		candidateSource: saved.replace(`${IMPORT}\n\n`, ""), record: NOTE_RECORD }), /Protected MDX source changed/);
+	// An authored import that is not this file's canonical path is never dropped.
+	const authored = saved.replace("../../components", "../../../src/components");
+	await assert.rejects(assertPermittedSourceChange({ originalSource: authored,
+		candidateSource: loaded, record: NOTE_RECORD }), /Protected MDX source changed/);
+});
+
+test("deleting a citation inside padded parentheses leaves none behind", () => {
+	const editor = lexicalEditor();
+	const key = paragraphWith(editor, "Attention ebbs ( ", " ).");
+	editor.update(() => $deleteAcademicReference(key), { discrete: true });
+	assert.equal(text(editor), "Attention ebbs.");
+	const second = paragraphWith(editor, "Attention ebbs (  ", ") and flows.");
+	editor.update(() => $deleteAcademicReference(second), { discrete: true });
+	assert.equal(text(editor), "Attention ebbs and flows.");
+});
+
+test("the editor chip wraps long labels like AcademicReference.astro", async () => {
+	const { readFile } = await import("node:fs/promises");
+	const css = await readFile(new URL("../../src/editor/client/academic-reference.css", import.meta.url), "utf8");
+	const site = await readFile(new URL("../../src/components/mdx/AcademicReference.astro", import.meta.url), "utf8");
+	const rule = (source, selector) => source.slice(source.indexOf(selector)).split("}")[0];
+	assert.match(rule(site, ".styled-link {"), /word-break: break-all/);
+	assert.match(rule(site, ".styled-link span {"), /word-break: break-all/);
+	assert.match(rule(css, ".editor-academic-ref {"), /word-break: break-all/);
+	assert.match(rule(css, ".editor-academic-ref span {"), /word-break: break-all/);
 });

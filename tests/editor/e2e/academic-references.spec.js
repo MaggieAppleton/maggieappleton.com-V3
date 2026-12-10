@@ -44,7 +44,7 @@ test.describe("academic references", () => {
 	test.beforeAll(async () => {
 		test.setTimeout(300_000);
 		fixture = await createFixtureProject({ name: "editor-academic-references" });
-		for (const [key, source] of Object.entries({ edit: citedSource, remove: citedSource, add: plainSource, assist: assistFixture })) {
+		for (const [key, source] of Object.entries({ edit: citedSource, remove: citedSource, add: plainSource, undo: plainSource, assist: assistFixture })) {
 			slugs[key] = `academic-${key}-${randomUUID().slice(0, 8)}`;
 			await fixture.write(`src/content/notes/${slugs[key]}.mdx`, source);
 		}
@@ -210,6 +210,30 @@ test.describe("academic references", () => {
 
 		await reloadEditor(page);
 		await expect(page.getByTestId("academic-reference")).toHaveText("Esterman and Rothlein, 2019");
+	});
+
+	test("undoing a first citation after it autosaved saves the file back without its import", async ({ page }) => {
+		test.setTimeout(120_000);
+		await openEditor(page, "undo");
+		await selectText(page, "ebbs and flows");
+		await page.getByTestId("selection-menu").getByRole("button", { name: "Citation" }).click();
+		const inspector = page.getByTestId("academic-inspector");
+		await inspector.getByLabel("Inline text").fill("Lee, 2025");
+		await inspector.getByLabel("Link or DOI").fill("https://a.example/paper");
+		await inspector.getByLabel("Title").fill("A paper");
+		await inspector.getByLabel("Authors").fill("H Lee");
+		await inspector.getByLabel("Year").fill("2025");
+		await inspector.getByRole("button", { name: "Insert citation" }).click();
+		await expect.poll(() => readFile(file("undo"), "utf8"), { timeout: 20_000 }).toContain(IMPORT);
+
+		await page.getByRole("textbox", { name: "Article body" }).focus();
+		await expect.poll(async () => {
+			await page.keyboard.press("ControlOrMeta+z");
+			return page.getByTestId("academic-reference").count();
+		}, { timeout: 15_000 }).toBe(0);
+		await expect(page.locator(".editor-body")).toContainText("Sustained attention ebbs and flows through the working day.");
+		await expect.poll(() => readFile(file("undo"), "utf8"), { timeout: 20_000 }).toBe(plainSource);
+		await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
 	});
 
 	test("keeps a citation's text, or deletes it with its parentheses", async ({ page }) => {

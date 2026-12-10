@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 
 import {
 	academicLookupUrl, academicMetadata, arxivMetadata, createCitationService, crossrefMetadata, fetchCitationPage,
-	fetchCitationResource, lookupAcademicMetadata, publicCitationUrl, pubmedMetadata, structuredMetadataRequest,
+	fetchCitationResource, ipv6Groups, lookupAcademicMetadata, publicCitationUrl, pubmedMetadata, structuredMetadataRequest,
 } from "../../src/editor/assist/server/citations.mjs";
 import { ALL, citationGenerationRequest, citationSearchRequest, discoveryUrls } from "../../src/editor/assist/routes/citations.js";
 
@@ -290,4 +290,58 @@ test("resource fetches keep the SSRF guards and check the expected content type"
 	assert.deepEqual(await fetchCitationResource("https://api.example/x", { kind: "json", resolveHost, get }),
 		{ body: '{"ok":true}', url: "https://api.example/x" });
 	await assert.rejects(fetchCitationResource("https://api.example/x", { kind: "html", resolveHost, get }), /not a public HTML page/);
+});
+
+test("IPv6 sources must be global unicast outside the special-use blocks", async () => {
+	assert.deepEqual(ipv6Groups("2001:db8::1"), [0x2001, 0xdb8, 0, 0, 0, 0, 0, 1]);
+	assert.deepEqual(ipv6Groups("::ffff:10.0.0.1"), [0, 0, 0, 0, 0, 0xffff, 0x0a00, 1]);
+	assert.equal(ipv6Groups("1::2::3"), null);
+	assert.equal(ipv6Groups("2001:db8:0:0:0:0:0:0:1"), null);
+	const blocked = ["2001::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:2::1", "2001:2:0:ffff::1",
+		"2001:10::1", "2001:1f::1", "2001:20::1", "2001:2f:ffff::1", "2001:db8::1", "2001:0db8:85a3::8a2e:370:7334",
+		"2002:0a00:0001::1", "2002::1", "3fff::1", "3fff:0fff::1", "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1"];
+	for (const address of blocked) {
+		assert.equal(publicCitationUrl(`https://[${address}]/x`), null, address);
+		await assert.rejects(fetchCitationResource("https://paper.example/x", {
+			resolveHost: async () => [{ address, family: 6 }] }), /outside the public internet/, address);
+	}
+	for (const address of ["2606:4700:4700::1111", "2a00:1450:4009:81f::200e", "2001:4860:4860::8888", "3fff:1000::1"]) {
+		assert.ok(publicCitationUrl(`https://[${address}]/x`), address);
+	}
+});
+
+function stalledGet({ headers = false } = {}) {
+	const destroyed = [];
+	const get = (_url, options, onResponse) => {
+		const request = new EventEmitter();
+		request.destroy = () => destroyed.push("request");
+		if (headers) setImmediate(() => {
+			const response = new EventEmitter();
+			Object.assign(response, { statusCode: 200, headers: { "content-type": "text/html" }, resume() {},
+				destroy() { destroyed.push("response"); } });
+			onResponse(response);
+			response.emit("data", Buffer.from("<html>partial"));
+			// …and the body never finishes.
+		});
+		return request;
+	};
+	return { get, destroyed };
+}
+
+test("one deadline covers DNS, headers and a body that never finishes", async () => {
+	const resolveHost = async () => [{ address: "1.1.1.1", family: 4 }];
+	await assert.rejects(fetchCitationResource("https://slow-dns.example/x", {
+		deadlineMs: 30, resolveHost: () => new Promise(() => {}) }), /timed out/);
+	const silent = stalledGet();
+	await assert.rejects(fetchCitationResource("https://slow.example/x", { deadlineMs: 30, resolveHost, get: silent.get }), /timed out/);
+	assert.deepEqual(silent.destroyed, ["request"]);
+	const trickle = stalledGet({ headers: true });
+	await assert.rejects(fetchCitationResource("https://slow.example/x", { deadlineMs: 50, resolveHost, get: trickle.get }), /timed out/);
+	assert.deepEqual(trickle.destroyed.sort(), ["request", "response"]);
+	// The caller's own abort still wins before the deadline.
+	const controller = new AbortController();
+	const pending = fetchCitationResource("https://slow.example/x", { signal: controller.signal, deadlineMs: 5_000,
+		resolveHost, get: stalledGet().get });
+	setTimeout(() => controller.abort(new Error("Caller cancelled")), 10);
+	await assert.rejects(pending, /Caller cancelled/);
 });

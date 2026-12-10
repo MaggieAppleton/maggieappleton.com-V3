@@ -15,7 +15,7 @@ import {
 	isEditableAcademicReference,
 	serializeAcademicReference,
 	withAcademicImport,
-	withoutAddedAcademicImport,
+	withoutAcademicImport,
 } from "./academic-reference.mjs";
 import {
 	assertProtectedRegions,
@@ -390,14 +390,14 @@ function protectedProjection(document) {
 }
 
 /** The parsed body as it was before this serializer added a component import. */
-function withoutAddedImport(root) {
+function withoutAddedImport(root, specifier) {
 	const children = [];
 	for (const child of root.children) {
 		if (child.type !== "mdxjsEsm") {
 			children.push(child);
 			continue;
 		}
-		const value = withoutAddedAcademicImport(child.value);
+		const value = withoutAcademicImport(child.value, specifier);
 		if (value.trim()) children.push(value === child.value ? child : { ...child, value });
 	}
 	return { ...root, children };
@@ -409,26 +409,28 @@ export function serializeSourceDocument(document, options) {
 }
 
 /** Like serializeSourceDocument, also returning the parse of the candidate so callers need not repeat it. */
-export function serializeSourceDocumentWithParse(document, { body = document.body, metadataPatch = {} } = {}) {
+export function serializeSourceDocumentWithParse(document, { body = document.body, metadataPatch = {},
+	academicImportSpecifier = null } = {}) {
 	if (!document?.ledger || !body || body.type !== "root") throw new TypeError("Invalid source document");
 	const nextBodySource = renderBody(document, body);
 	const patches = frontmatterPatches(document.frontmatter, metadataPatch);
 	let candidate = applyPatches(nextBodySource, patches);
 	if (candidate === document.source) return { source: candidate, parsed: document };
 	let reparsed = createSourceDocument(candidate);
-	const imported = withAcademicImport(candidate, reparsed, { original: document.body });
+	const imported = withAcademicImport(candidate, reparsed,
+		{ original: document.body, specifier: academicImportSpecifier });
 	if (imported.statement) {
 		candidate = imported.source;
 		reparsed = createSourceDocument(candidate);
 	}
 	const originalProtected = protectedProjection(document);
 	const newProtected = imported.statement
-		? protectedProjection({ body: withoutAddedImport(reparsed.body) }) : protectedProjection(reparsed);
+		? protectedProjection({ body: withoutAddedImport(reparsed.body, imported.specifier) }) : protectedProjection(reparsed);
 	if (JSON.stringify(originalProtected) !== JSON.stringify(newProtected)) {
 		throw Object.assign(new Error("Edited source changed protected MDX content"),
 			{ code: "MDX_PROTECTED_CONTENT_CHANGED" });
 	}
-	if (!sameSupportedStructure(body, imported.statement ? withoutAddedImport(reparsed.body) : reparsed.body)) {
+	if (!sameSupportedStructure(body, imported.statement ? withoutAddedImport(reparsed.body, imported.specifier) : reparsed.body)) {
 		throw Object.assign(new Error("Edited source changed the requested MDX structure"),
 			{ code: "MDX_STRUCTURE_MISMATCH" });
 	}
