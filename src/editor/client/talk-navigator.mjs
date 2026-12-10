@@ -8,7 +8,7 @@ const LABEL = "editorSlideLabel";
 const ACTIVE = "data-editor-slide-active";
 // A pinned caret slide gives way once the page has clearly scrolled elsewhere.
 const PIN_RELEASE_FRACTION = 0.6;
-const PREVIEW_WORDS = 9;
+const PREVIEW_WORDS = 16;
 
 /** "Slide 14" or "Slide 14 · step 2" for a transcript block. Numbers count from 1. */
 export function slideLabel(step) {
@@ -278,10 +278,16 @@ export function mountTalkNavigator(article) {
 			const label = document.createElement("span");
 			label.className = "editor-talk-bar-choice-number";
 			const fragment = Number(step.dataset.fragment);
-			label.textContent = fragment >= 0 ? `${number}.${fragment + 1}` : number;
+			label.textContent = number;
 			const text = document.createElement("span");
 			text.className = "editor-talk-bar-choice-text";
-			text.textContent = preview;
+			if (fragment >= 0) {
+				const detail = document.createElement("span");
+				detail.className = "editor-talk-bar-choice-step";
+				detail.textContent = `step ${fragment + 1}`;
+				text.append(detail, " ");
+			}
+			text.append(preview);
 			choice.append(label, text);
 			choice.setAttribute("aria-label", `${slideLabel(step)}: ${preview}`);
 			choice.addEventListener("click", () => { closeList(); jump(step); });

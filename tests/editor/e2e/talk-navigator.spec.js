@@ -155,6 +155,7 @@ Plain prose with no slides.
 		const dialog = page.getByRole("dialog", { name: "Jump to slide" });
 		await expect(dialog).toBeVisible();
 		await expect(dialog.locator("[aria-current]")).toContainText("3");
+		await expect(dialog.getByRole("button", { name: /^Slide 4 · step 1:/u })).toContainText("step 1");
 		if (shots) await page.screenshot({ path: `${shots}/jump-list.png` });
 		await dialog.getByRole("searchbox", { name: "Find a slide" }).fill("72");
 		await page.keyboard.press("Enter");

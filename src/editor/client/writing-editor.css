@@ -916,7 +916,7 @@ html[data-editor-drawer-open]:has(.editor-dock[data-anchor="top"]) .editor-readi
 .editor-talk-bar-list {
 	width: auto;
 	font: inherit;
-	max-height: min(18rem, 45vh);
+	max-height: min(22rem, 50vh);
 	overflow: auto;
 	margin: 0;
 	padding: 0;
@@ -942,7 +942,16 @@ html[data-editor-drawer-open]:has(.editor-dock[data-anchor="top"]) .editor-readi
 }
 .editor-talk-bar-choice[aria-current] .editor-talk-bar-choice-number { color: inherit; }
 .editor-talk-bar-choice-text {
+	display: -webkit-box;
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+.editor-talk-bar-choice-step {
+	padding: 0 5px;
+	border-radius: 999px;
+	background: var(--color-gray-100);
+	color: var(--color-gray-600);
+	font-size: 0.85em;
+	font-weight: 600;
 }
