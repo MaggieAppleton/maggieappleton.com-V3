@@ -16,6 +16,7 @@ import { useWritingMarkers } from "./marker-jump.mjs";
 import { ReadingMetrics } from "./ReadingMetrics.mjs";
 import { readFrontmatterValues, withMetadataPatch } from "../source/frontmatter.mjs";
 import { DRAWER_FIELDS, applyRecoveredFields, createFieldChanger } from "./frontmatter-fields.mjs";
+import { mountTalkNavigator } from "./talk-navigator.mjs";
 import { createDocumentLock } from "./document-lock.mjs";
 import { LockNotice, useLockState } from "./LockNotice.mjs";
 import { useAssistWorkspace } from "../assist/client/useAssistWorkspace.mjs";
@@ -558,6 +559,8 @@ export function mountWritingEditor() {
 	staging.id = "local-editor-staging";
 	while (original.firstChild) staging.append(original.firstChild);
 	document.body.append(staging);
+	// Only scrollytalks get slide badges and the talk position bar.
+	if (staging.querySelector(".scrolly-section [data-slide]")) mountTalkNavigator(original);
 	// Claim the document before the editor appears, so a second tab is never briefly writable.
 	const lock = createDocumentLock({ worktreeId: boot.document.worktreeId, documentId: boot.documentId });
 	void lock.start().then(() => createRoot(original).render(React.createElement(WritingEditor, {
