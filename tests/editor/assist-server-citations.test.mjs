@@ -345,3 +345,33 @@ test("one deadline covers DNS, headers and a body that never finishes", async ()
 	setTimeout(() => controller.abort(new Error("Caller cancelled")), 10);
 	await assert.rejects(pending, /Caller cancelled/);
 });
+
+test("rejected and redirect responses are destroyed, not drained past the deadline", async () => {
+	const resolveHost = async () => [{ address: "1.1.1.1", family: 4 }];
+	function trickling(statusCode, headers) {
+		const destroyed = [];
+		const get = (url, _options, onResponse) => {
+			const request = new EventEmitter();
+			request.destroy = () => destroyed.push(`request ${url.pathname}`);
+			setImmediate(() => {
+				const response = new EventEmitter();
+				Object.assign(response, { statusCode: url.pathname === "/final" ? 200 : statusCode,
+					headers: url.pathname === "/final" ? { "content-type": "text/html" } : headers,
+					resume() { destroyed.push("resumed"); }, destroy() { destroyed.push(`response ${url.pathname}`); } });
+				onResponse(response);
+				if (url.pathname === "/final") { response.emit("data", Buffer.from("<p>ok</p>")); response.emit("end"); }
+			});
+			return request;
+		};
+		return { get, destroyed };
+	}
+	for (const [statusCode, headers] of [[404, { "content-type": "text/html" }], [200, { "content-type": "application/pdf" }]]) {
+		const { get, destroyed } = trickling(statusCode, headers);
+		await assert.rejects(fetchCitationResource("https://paper.example/start", { resolveHost, get }));
+		assert.deepEqual(destroyed, ["response /start"], `${statusCode} ${headers["content-type"]}`);
+	}
+	const redirect = trickling(302, { location: "/final" });
+	assert.deepEqual(await fetchCitationResource("https://paper.example/start", { resolveHost, get: redirect.get }),
+		{ html: "<p>ok</p>", url: "https://paper.example/final" });
+	assert.deepEqual(redirect.destroyed, ["response /start"]);
+});

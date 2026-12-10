@@ -6,6 +6,7 @@ import { createSourceDocument, serializeSourceDocument } from "../../src/editor/
 import { isProtected } from "../../src/editor/source/source-ledger.mjs";
 import {
 	academicImportSpecifier,
+	hasAcademicImport,
 	academicReferenceFields,
 	contentPathOf,
 	academicReferenceMdast,
@@ -362,4 +363,33 @@ test("the editor chip wraps long labels like AcademicReference.astro", async () 
 	assert.match(rule(site, ".styled-link span {"), /word-break: break-all/);
 	assert.match(rule(css, ".editor-academic-ref {"), /word-break: break-all/);
 	assert.match(rule(css, ".editor-academic-ref span {"), /word-break: break-all/);
+});
+
+test("an existing import is found from the parsed declarations, comments and all", () => {
+	for (const declaration of [
+		`${IMPORT} // the citation card`,
+		`import AcademicReference /* card */ from "../../components/mdx/AcademicReference.astro"`,
+		`import {\n\tdefault as AcademicReference,\n} from "../../components/mdx/AcademicReference.astro";`,
+	]) {
+		const source = `${frontmatter}\nimport Spacer from "../../components/mdx/Spacer.astro";\n${declaration}\n\nPlain prose.\n`;
+		const document = createSourceDocument(source);
+		const body = structuredClone(document.body);
+		body.children.at(-1).children.push({ type: "text", value: " " }, newCitation());
+		const result = serializeSourceDocument(document, { body, academicImportSpecifier: academicImportSpecifier("notes/a.mdx") });
+		assert.equal(result, source.replace("Plain prose.", `Plain prose. ${leeSource}`), declaration);
+		createSourceDocument(result);
+	}
+	assert.equal(hasAcademicImport(createSourceDocument(`${frontmatter}\n${IMPORT} // note\n\nText.\n`),
+		"../../components/mdx/AcademicReference.astro"), true);
+	assert.equal(hasAcademicImport(createSourceDocument(`${frontmatter}\nimport Other from "../../components/mdx/AcademicReference.astro";\n\nText.\n`),
+		"../../components/mdx/AcademicReference.astro"), false, "only the AcademicReference binding counts");
+});
+
+test("an unused authored import can't be dropped from a document that never cited", async () => {
+	const unused = `${frontmatter}\n${IMPORT}\n\nPlain prose.\n`;
+	await assert.rejects(assertPermittedSourceChange({ originalSource: unused,
+		candidateSource: `${frontmatter}\nPlain prose.\n`, record: NOTE_RECORD }), /Protected MDX source changed/);
+	// Going from one citation to none still may drop it.
+	await assertPermittedSourceChange({ originalSource: `${frontmatter}\n${IMPORT}\n\nPlain prose. ${leeSource}\n`,
+		candidateSource: `${frontmatter}\nPlain prose.\n`, record: NOTE_RECORD });
 });

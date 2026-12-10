@@ -404,7 +404,8 @@ async function fetchWithin(input, { signal, redirects, expected, kind, resolveHo
 		}, (incoming) => {
 			response = incoming;
 			if ([301, 302, 303, 307, 308].includes(incoming.statusCode) && redirects > 0 && incoming.headers.location) {
-				incoming.resume();
+				// Don't drain a redirect's body: it could trickle on past the deadline.
+				incoming.destroy?.();
 				let next;
 				try { next = new URL(incoming.headers.location, url).href; }
 				catch { fail(new Error("Source redirect URL is invalid")); return; }
@@ -413,7 +414,7 @@ async function fetchWithin(input, { signal, redirects, expected, kind, resolveHo
 				return;
 			}
 			if (incoming.statusCode !== 200 || !expected.type.test(incoming.headers["content-type"] ?? "")) {
-				incoming.resume(); fail(new Error(expected.error)); return;
+				incoming.destroy?.(); fail(new Error(expected.error)); return;
 			}
 			const chunks = [];
 			let bytes = 0;

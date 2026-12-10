@@ -210,9 +210,31 @@ function importLinePattern(specifier, flags = "mu") {
 
 const esmNodes = (document) => document.body.children.filter((node) => node.type === "mdxjsEsm" && node.position);
 
-/** Whether the document's ESM binds AcademicReference (any specifier, when none is given). */
+function declaredNames(statement) {
+	const node = statement.type.startsWith("Export") && statement.declaration ? statement.declaration : statement;
+	if (node.type === "ImportDeclaration") return node.specifiers.map((item) => item.local.name);
+	if (node.type === "VariableDeclaration") {
+		return node.declarations.flatMap((item) => item.id?.type === "Identifier" ? [item.id.name] : []);
+	}
+	return node.id?.name ? [node.id.name] : [];
+}
+
+/**
+ * Whether the document's ESM declares AcademicReference, read from the parsed
+ * declarations so comments and formatting don't hide it. With a specifier,
+ * only a default import from exactly that path counts.
+ */
 export function hasAcademicImport(document, specifier = null) {
-	return esmNodes(document).some((node) => importLinePattern(specifier).test(node.value));
+	return esmNodes(document).some((node) => {
+		const statements = node.data?.estree?.body;
+		if (!Array.isArray(statements)) return importLinePattern(specifier).test(node.value);
+		return statements.some((statement) => {
+			if (!specifier) return declaredNames(statement).includes(ACADEMIC_REFERENCE);
+			return statement.type === "ImportDeclaration" && statement.source?.value === specifier
+				&& statement.specifiers.some((item) => item.type === "ImportDefaultSpecifier"
+					&& item.local.name === ACADEMIC_REFERENCE);
+		});
+	});
 }
 
 export function containsAcademicReference(node) {

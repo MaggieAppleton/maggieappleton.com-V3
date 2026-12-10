@@ -65,8 +65,8 @@ function headingKeys() {
 /**
  * The editor may add exactly one import, to this document's own path of
  * src/components/mdx/AcademicReference.astro, when it gains its first
- * citation, and drop that import again once no citation remains (an undo
- * after autosave). Any other ESM change is rejected.
+ * citation, and drop that import again when the document goes from citing
+ * to citing nothing (an undo after autosave). Any other ESM change is rejected.
  */
 function academicImportChange(original, candidate, record) {
 	const specifier = academicImportSpecifier(contentPathOf(record?.path));
@@ -76,7 +76,10 @@ function academicImportChange(original, candidate, record) {
 	if (!before && after && containsAcademicReference(candidate.body) && !hasAcademicImport(original)) {
 		return { original: null, candidate: specifier };
 	}
-	if (before && !after && !containsAcademicReference(candidate.body)) return { original: specifier, candidate: null };
+	// Only an import that served citations may go, and only once the last one has.
+	if (before && !after && containsAcademicReference(original.body) && !containsAcademicReference(candidate.body)) {
+		return { original: specifier, candidate: null };
+	}
 	return { original: null, candidate: null };
 }
 
