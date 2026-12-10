@@ -7,14 +7,22 @@ const ACTIVE = "data-editor-slide-active";
 // A pinned caret slide gives way once the page has clearly scrolled elsewhere.
 const PIN_RELEASE_FRACTION = 0.6;
 
-/** "Slide 14" or "Slide 14 · step 2" for a transcript block. Numbers count from 1. */
+/** Whether a transcript block carries a usable `data-slide` index. */
+export function hasSlideIndex(step) {
+	return /^\d+$/u.test(step?.dataset?.slide ?? "");
+}
+
+/** "Slide 14" or "Slide 14 · step 2" for a transcript block, or null when its index is malformed. Numbers count from 1. */
 export function slideLabel(step) {
+	if (!hasSlideIndex(step)) return null;
 	const number = Number(step.dataset.slide) + 1;
 	const fragment = Number(step.dataset.fragment);
 	return Number.isInteger(fragment) && fragment >= 0 ? `Slide ${number} · step ${fragment + 1}` : `Slide ${number}`;
 }
 
-const stepsOf = (section) => [...section.querySelectorAll(".scrolly-text [data-slide]")];
+// Malformed indices are left unlabelled and never marked, matching the source
+// parser, which doesn't treat them as editable slides.
+const stepsOf = (section) => [...section.querySelectorAll(".scrolly-text [data-slide]")].filter(hasSlideIndex);
 
 function scrollStep(steps) {
 	let next = steps[0];
@@ -25,7 +33,7 @@ function scrollStep(steps) {
 /** Label talk slide blocks and keep the slide frame on the caret's slide. Returns a cleanup. */
 export function mountTalkSlides(article) {
 	const reported = new WeakMap(); // section -> step the slide frame last reported showing
-	const watched = new WeakSet();
+	const listeners = new Map(); // section -> its talk:active listener
 	let sections = [];
 	let pin = null; // { step, section, scrollY }
 	let active = null;
@@ -38,12 +46,13 @@ export function mountTalkSlides(article) {
 				const label = slideLabel(step);
 				if (step.dataset[LABEL] !== label) step.dataset[LABEL] = label;
 			}
-			if (!watched.has(section)) {
-				watched.add(section);
-				section.addEventListener("talk:active", (event) => {
+			if (!listeners.has(section)) {
+				const listener = (event) => {
 					reported.set(section, event.detail?.step ?? null);
 					schedule();
-				});
+				};
+				listeners.set(section, listener);
+				section.addEventListener("talk:active", listener);
 			}
 		}
 	}
@@ -64,13 +73,14 @@ export function mountTalkSlides(article) {
 	function activeStep(section) {
 		if (revealActive(section)) {
 			const step = reported.get(section);
-			if (step?.isConnected) return step;
+			if (step?.isConnected && hasSlideIndex(step)) return step;
 		}
 		if (pin?.section === section) return pin.step;
 		return scrollStep(stepsOf(section));
 	}
 
-	// Image-only talks have no slide frame to ask, so show the pinned image here.
+	// Image-only talks have no slide frame to ask, so the image follows the marked
+	// block here: the caret's slide while pinned, the scrolled-to slide after.
 	function showImage(section, step) {
 		if (section.hasAttribute("data-reveal-src")) return;
 		const index = step.dataset.slide;
@@ -84,10 +94,7 @@ export function mountTalkSlides(article) {
 		const before = pin?.section;
 		pin = step && section ? { step, section, scrollY } : null;
 		if (before && before !== section) before.dispatchEvent(new CustomEvent("talk:pin", { detail: { step: null } }));
-		if (pin) {
-			section.dispatchEvent(new CustomEvent("talk:pin", { detail: { step } }));
-			showImage(section, step);
-		}
+		if (pin) section.dispatchEvent(new CustomEvent("talk:pin", { detail: { step } }));
 		schedule();
 	}
 
@@ -95,10 +102,13 @@ export function mountTalkSlides(article) {
 		frame = 0;
 		const section = currentSection();
 		const step = section ? activeStep(section) : null;
-		if (active === step) return;
-		active?.removeAttribute(ACTIVE);
-		step?.setAttribute(ACTIVE, "");
-		active = step;
+		if (active !== step) {
+			active?.removeAttribute(ACTIVE);
+			step?.setAttribute(ACTIVE, "");
+			active = step;
+		}
+		// Scrollama may have moved the image since; keep it on the marked block.
+		if (section && step) showImage(section, step);
 	}
 
 	function schedule() { if (!frame) frame = requestAnimationFrame(render); }
@@ -114,6 +124,7 @@ export function mountTalkSlides(article) {
 	function onSelection() {
 		const step = caretStep();
 		if (step === undefined) return; // The selection is outside the article body.
+		if (step && !hasSlideIndex(step)) return; // Keep the last good slide.
 		if (step) setPin(step);
 		else if (pin) setPin(null);
 	}
@@ -146,6 +157,8 @@ export function mountTalkSlides(article) {
 
 	return () => {
 		observer.disconnect();
+		for (const [section, listener] of listeners) section.removeEventListener("talk:active", listener);
+		listeners.clear();
 		cancelAnimationFrame(frame);
 		cancelAnimationFrame(refreshFrame);
 		document.removeEventListener("selectionchange", onSelection);

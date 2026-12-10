@@ -6,6 +6,8 @@ import { createFixtureProject, startFixtureServer } from "../fixture-project.mjs
 // 101-block Unreasonable Times transcript.
 const contentPath = "src/content/talks/unreasonable-times.mdx";
 const notePath = "src/content/notes/editor-talk-slides-note.mdx";
+const imageTalkPath = "src/content/talks/editor-image-talk.mdx";
+const longProse = (words) => Array.from({ length: 4 }, () => words).join(" ");
 const slide = (number) => `.editor-body [data-slide="${number}"]`;
 const shots = process.env.TALK_SLIDES_SHOTS;
 
@@ -50,6 +52,44 @@ draft: true
 ---
 
 Plain prose with no slides.
+`);
+		// An image-only scrollytalk: Scrollama swaps the images, there is no Reveal frame.
+		await fixture.write(imageTalkPath, `---
+title: Image talk fixture
+description: Slides as plain images.
+type: talk
+startDate: 2026-10-16
+updated: 2026-10-16
+growthStage: seedling
+topics: [Design]
+conferences: []
+cover: ../../images/posts/fortune-telling/13-title.webp
+draft: true
+---
+
+import ScrollyTalkSection from "../../components/mdx/ScrollyTalkSection.astro";
+
+<ScrollyTalkSection images={["/images/posts/fortune-telling/01-hello.webp", "/images/posts/fortune-telling/02-i-m-maggie.webp", "/images/posts/fortune-telling/03-nominally.webp"]}>
+
+<div data-slide="0">
+
+${longProse("The first slide's transcript.")}
+
+</div>
+
+<div data-slide="1">
+
+${longProse("The second slide's transcript.")}
+
+</div>
+
+<div data-slide="2">
+
+${longProse("The third slide's transcript.")}
+
+</div>
+
+</ScrollyTalkSection>
 `);
 		server = await startFixtureServer(fixture.root, { timeout: 120_000 });
 	});
@@ -130,6 +170,26 @@ Plain prose with no slides.
 		const following = await page.locator(".editor-body [data-editor-slide-active]").getAttribute("data-slide");
 		expect(Number(following)).toBeGreaterThan(13);
 		await frameShows(frame, await sourceOf(following), Number(await page.locator(slide(following)).getAttribute("data-fragment")));
+	});
+
+	test("an image-only talk's image follows the caret, then the scroll after hand-back", async ({ page }) => {
+		await page.goto(`${server.origin}/_editor?documentId=talks%3Aeditor-image-talk`);
+		await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible();
+		const shownImage = () => page.locator(".editor-body .scrolly-img.active").getAttribute("data-img-index");
+		// Block 3 starts below the centre line, so scrolling alone marks block 2.
+		await page.locator(slide(2)).evaluate((element) =>
+			window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top - innerHeight * 0.75));
+		await expect(page.locator(`${slide(1)}[data-editor-slide-active]`)).toHaveCount(1);
+		await expect.poll(shownImage).toBe("1");
+		await caretInto(page, 2);
+		await expect(page.locator(`${slide(2)}[data-editor-slide-active]`)).toHaveCount(1);
+		await expect.poll(shownImage).toBe("2");
+		// A small wheel scroll stays inside the same Scrollama step but hands back the pin.
+		await page.mouse.move(1100, 500);
+		await page.mouse.wheel(0, 80);
+		await expect(page.locator(`${slide(1)}[data-editor-slide-active]`)).toHaveCount(1);
+		await expect.poll(shownImage).toBe("1");
+		await expect(page.locator(".editor-body .scrolly-img.active")).toHaveCount(1);
 	});
 
 	test("notes keep the plain editor", async ({ page }) => {

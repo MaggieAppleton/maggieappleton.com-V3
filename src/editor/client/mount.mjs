@@ -520,7 +520,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 	);
 }
 
-/** Mount the real adapter into the original Astro article after preserving its DOM. */
+/** Mount the real adapter into the original Astro article after preserving its DOM. Returns a cleanup for the page-level listeners it adds. */
 export function mountWritingEditor() {
 	const bootElement = document.getElementById("local-editor-bootstrap");
 	const original = document.querySelector("#local-editor-original .prose-wrapper");
@@ -560,7 +560,7 @@ export function mountWritingEditor() {
 	while (original.firstChild) staging.append(original.firstChild);
 	document.body.append(staging);
 	// Only scrollytalks get slide labels and caret-to-slide sync.
-	if (staging.querySelector(".scrolly-section [data-slide]")) mountTalkSlides(original);
+	const unmountTalkSlides = staging.querySelector(".scrolly-section [data-slide]") ? mountTalkSlides(original) : null;
 	// Claim the document before the editor appears, so a second tab is never briefly writable.
 	const lock = createDocumentLock({ worktreeId: boot.document.worktreeId, documentId: boot.documentId });
 	void lock.start().then(() => createRoot(original).render(React.createElement(WritingEditor, {
@@ -577,4 +577,8 @@ export function mountWritingEditor() {
 		}
 	});
 	observer.observe(original, { childList: true, subtree: true });
+	return function unmount() {
+		observer.disconnect();
+		unmountTalkSlides?.();
+	};
 }
