@@ -1,0 +1,204 @@
+---
+import { Image } from "astro:assets";
+import { getCollection } from "astro:content";
+import PageWrapper from "../components/layouts/PageWrapper.astro";
+import Layout from "../layouts/Layout.astro";
+import yotoPlayer from "../images/childrens-books/listening/yoto-player.webp";
+import nurseryRhymes from "../images/childrens-books/listening/nursery-rhymes.webp";
+import animalSongs from "../images/childrens-books/listening/animal-songs.webp";
+import natureSongs from "../images/childrens-books/listening/nature-songs.webp";
+import storySongs from "../images/childrens-books/listening/story-songs.webp";
+
+const books = await getCollection("childrensBooks");
+const description = "The books we’ve loved reading together, starting with a few favourites for babies and toddlers.";
+---
+
+<Layout title="Children’s Books | Maggie Appleton" desc={description} pageMetadata="webpage" noindex>
+	<PageWrapper>
+		<header class="shelf-header">
+			<h1>Children’s Books</h1>
+			<p>{description}</p>
+		</header>
+		<ul class="shelf" role="list">
+			{books.map(({ data: { title, author, illustrator, edition, cover, link } }) => (
+				<li>
+					<a class="book" href={link}>
+						<div class="cover" style={`--cover-ratio: ${cover.width / cover.height}`}>
+							<Image
+								src={cover}
+								alt=""
+								width={Math.min(cover.width, 640)}
+								widths={[...[160, 240, 360, 480].filter((width) => width < cover.width), Math.min(cover.width, 640)]}
+								sizes="(max-width: 640px) 45vw, (max-width: 1420px) 30vw, 440px"
+							/>
+						</div>
+						<span class="book-title">{title}</span>
+						<span class="metadata">{author}{illustrator && ` · Illustrated by ${illustrator}`}</span>
+						{edition && <span class="metadata">{edition}</span>}
+					</a>
+				</li>
+			))}
+		</ul>
+		<section class="listening" aria-labelledby="listening-title">
+			<h2 id="listening-title">Listening favourites</h2>
+			<ul role="list">
+				<li>
+					<a class="listening-link" href="https://uk.yotoplay.com/yoto-player">
+						<span class="listening-art"><Image src={yotoPlayer} alt="" width={440} /></span>
+						<span>Yoto Player</span>
+					</a>
+					<span class="metadata">A screen-free audio player for stories and songs</span>
+				</li>
+				<li>
+					<a class="listening-link" href="https://uk.yotoplay.com/products/nursery-rhymes">
+						<span class="listening-art"><Image src={nurseryRhymes} alt="" width={240} /></span>
+						<span>Nursery Rhymes</span>
+					</a>
+					<span class="metadata">A Yoto card of classic nursery rhymes sung by Jackie Oates</span>
+				</li>
+				<li>
+					<a class="listening-link" href="https://uk.yotoplay.com/products/caspar-babypants-pack">
+						<span class="listening-art listening-art-pack">
+							{[animalSongs, natureSongs, storySongs].map((card) => <Image src={card} alt="" width={200} />)}
+						</span>
+						<span>Caspar Babypants Pack</span>
+					</a>
+					<span class="metadata">Three Yoto music cards. <a href="https://babypantsmusic.com/">Explore his music</a>.</span>
+				</li>
+			</ul>
+		</section>
+	</PageWrapper>
+</Layout>
+
+<style>
+	.shelf-header {
+		margin-bottom: var(--space-l);
+	}
+
+	.shelf-header p {
+		max-width: 42ch;
+		color: var(--color-gray-800);
+		font-family: var(--font-serif);
+		font-size: var(--font-size-lg);
+		font-weight: 100;
+		line-height: var(--leading-snug);
+		text-wrap: pretty;
+	}
+
+	.shelf {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--space-l) var(--space-s);
+		padding: 0;
+		margin: 0;
+	}
+
+	@media (max-width: 640px) {
+		.shelf {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	.book {
+		display: grid;
+		gap: var(--space-3xs);
+		border-radius: var(--border-radius-sm);
+		color: var(--color-black);
+	}
+
+	.cover {
+		position: relative;
+		aspect-ratio: 1;
+		margin-bottom: var(--space-3xs);
+	}
+
+	.cover img {
+		position: absolute;
+		inset: auto auto 0 0;
+		width: min(100%, calc(100% * var(--cover-ratio)));
+		height: auto;
+		max-width: 100%;
+		max-height: 100%;
+		border-radius: var(--border-radius-sm);
+		box-shadow: var(--box-shadow-md);
+	}
+
+	.book-title {
+		line-height: var(--leading-snug);
+		text-wrap: pretty;
+	}
+
+	.metadata {
+		line-height: var(--leading-base);
+	}
+
+	.book:is(:hover, :focus-visible) .book-title {
+		color: var(--color-crimson);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	.listening {
+		margin-top: var(--space-xl);
+		padding-top: var(--space-m);
+		border-top: 1px solid var(--color-gray-300);
+	}
+
+	.listening h2 {
+		margin: 0 0 var(--space-s);
+	}
+
+	.listening ul {
+		display: grid;
+		gap: var(--space-s) var(--space-m);
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+		max-width: 54rem;
+		padding: 0;
+		margin: 0;
+	}
+
+	.listening li {
+		display: grid;
+		align-content: start;
+		gap: var(--space-3xs);
+	}
+
+	.listening-link {
+		display: grid;
+		gap: var(--space-2xs);
+		border-radius: var(--border-radius-sm);
+	}
+
+	.listening-art {
+		display: flex;
+		align-items: end;
+		height: clamp(8rem, 14vw, 11rem);
+		max-width: 17rem;
+	}
+
+	.listening-art img {
+		width: auto;
+		height: auto;
+		max-width: 100%;
+		max-height: 100%;
+		object-fit: contain;
+		border-radius: var(--border-radius-sm);
+		box-shadow: var(--box-shadow-sm);
+	}
+
+	.listening-art-pack {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--space-3xs);
+	}
+
+	.listening-art-pack img {
+		width: 100%;
+	}
+
+	.listening a:hover,
+	.listening a:focus-visible {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+</style>

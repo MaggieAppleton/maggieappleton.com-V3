@@ -17,6 +17,7 @@ export interface Props {
 	type?: string;
 	coverImage?: string;
 	canonicalPath?: string;
+	noindex?: boolean;
 	pageMetadata?: false | "webpage" | {
 		type: "article" | "webpage";
 		name?: string;
@@ -26,7 +27,7 @@ export interface Props {
 	editorHmrGuard?: boolean;
 }
 
-const { title, desc = "", type, coverImage, canonicalPath, pageMetadata = false, editorHmrGuard = false } = Astro.props;
+const { title, desc = "", type, coverImage, canonicalPath, noindex = false, pageMetadata = false, editorHmrGuard = false } = Astro.props;
 
 const canonicalURL = buildCanonicalUrl(canonicalPath ?? Astro.url.pathname);
 
@@ -110,6 +111,7 @@ const isArticle = Boolean(articleMetadata);
 			title={title}
 			description={resolvedDescription}
 			canonical={canonicalURL}
+			noindex={noindex}
 			openGraph={{
 				basic: {
 					type: isArticle ? "article" : "website",

@@ -1,0 +1,128 @@
+[
+  {
+    "id": "dear-zoo-noisy-book",
+    "title": "Dear Zoo Noisy Book",
+    "author": "Rod Campbell",
+    "edition": "Sound book",
+    "cover": "../images/childrens-books/dear-zoo-noisy-book.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780230757653"
+  },
+  {
+    "id": "hand-hand-fingers-thumb",
+    "title": "Hand, Hand, Fingers, Thumb",
+    "author": "Al Perkins",
+    "illustrator": "Eric Gurney",
+    "cover": "../images/childrens-books/hand-hand-fingers-thumb.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780679890485"
+  },
+  {
+    "id": "i-want-my-dinner",
+    "title": "I Want My Dinner!",
+    "author": "Tony Ross",
+    "cover": "../images/childrens-books/i-want-my-dinner.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9781783445813"
+  },
+  {
+    "id": "brown-bear",
+    "title": "Brown Bear, Brown Bear, What Do You See?",
+    "author": "Bill Martin Jr.",
+    "illustrator": "Eric Carle",
+    "cover": "../images/childrens-books/brown-bear.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780141501598"
+  },
+  {
+    "id": "were-going-on-a-bear-hunt",
+    "title": "We’re Going on a Bear Hunt",
+    "author": "Michael Rosen",
+    "illustrator": "Helen Oxenbury",
+    "cover": "../images/childrens-books/were-going-on-a-bear-hunt.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9781406363074"
+  },
+  {
+    "id": "some-dogs-do",
+    "title": "Some Dogs Do",
+    "author": "Jez Alborough",
+    "cover": "../images/childrens-books/some-dogs-do.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9781406383027"
+  },
+  {
+    "id": "moo-baa-la-la-la",
+    "title": "Moo, Baa, La La La!",
+    "author": "Sandra Boynton",
+    "cover": "../images/childrens-books/moo-baa-la-la-la.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780689861130"
+  },
+  {
+    "id": "pajama-time",
+    "title": "Pajama Time!",
+    "author": "Sandra Boynton",
+    "cover": "../images/childrens-books/pajama-time.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9781665924979"
+  },
+  {
+    "id": "wheres-spot",
+    "title": "Where’s Spot?",
+    "author": "Eric Hill",
+    "cover": "../images/childrens-books/wheres-spot.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780723263661"
+  },
+  {
+    "id": "oh-dear",
+    "title": "Oh Dear!",
+    "author": "Rod Campbell",
+    "cover": "../images/childrens-books/oh-dear.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9781529097887"
+  },
+  {
+    "id": "bear-and-hare-wheres-bear",
+    "title": "Bear & Hare: Where’s Bear?",
+    "author": "Emily Gravett",
+    "cover": "../images/childrens-books/bear-and-hare-wheres-bear.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9781447273950"
+  },
+  {
+    "id": "barnyard-dance",
+    "title": "Barnyard Dance!",
+    "author": "Sandra Boynton",
+    "cover": "../images/childrens-books/barnyard-dance.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9781665924955"
+  },
+  {
+    "id": "ten-little-fingers-and-ten-little-toes",
+    "title": "Ten Little Fingers and Ten Little Toes",
+    "author": "Mem Fox",
+    "illustrator": "Helen Oxenbury",
+    "cover": "../images/childrens-books/ten-little-fingers-and-ten-little-toes.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9781406331264"
+  },
+  {
+    "id": "hairy-maclary-and-zachary-quack",
+    "title": "Hairy Maclary and Zachary Quack",
+    "author": "Lynley Dodd",
+    "cover": "../images/childrens-books/hairy-maclary-and-zachary-quack.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780141381138"
+  },
+  {
+    "id": "owl-babies",
+    "title": "Owl Babies",
+    "author": "Martin Waddell",
+    "illustrator": "Patrick Benson",
+    "cover": "../images/childrens-books/owl-babies.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780744549232"
+  },
+  {
+    "id": "good-night-gorilla",
+    "title": "Good Night, Gorilla",
+    "author": "Peggy Rathmann",
+    "cover": "../images/childrens-books/good-night-gorilla.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780399230035"
+  },
+  {
+    "id": "little-rabbit-foo-foo",
+    "title": "Little Rabbit Foo Foo",
+    "author": "Michael Rosen",
+    "illustrator": "Arthur Robins",
+    "cover": "../images/childrens-books/little-rabbit-foo-foo.jpg",
+    "link": "https://books.google.co.uk/books?vid=ISBN9780744598001"
+  }
+]

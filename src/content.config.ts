@@ -81,6 +81,19 @@ const antibooksCollection = defineCollection({
     }),
 });
 
+const childrensBooksCollection = defineCollection({
+  loader: file("src/content/childrens-books.json"),
+  schema: ({ image }) =>
+    z.object({
+      title: z.string(),
+      author: z.string(),
+      illustrator: z.string().optional(),
+      edition: z.string().optional(),
+      cover: image(),
+      link: z.string().url(),
+    }),
+});
+
 const nowCollection = defineCollection({
   loader: glob({ pattern: "**/*.mdx", base: "./src/content/now" }),
   schema: z.object({
@@ -144,6 +157,7 @@ export const collections = {
   podcasts: podcastsCollection,
   books: booksCollection,
   antibooks: antibooksCollection,
+  childrensBooks: childrensBooksCollection,
   smidgeons: smidgeonsCollection,
   pages: pagesCollection,
 };
