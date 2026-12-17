@@ -1,0 +1,144 @@
+---
+// A quiet "9 / 80" counter under a talk slide. Clicking it copies a link to
+// that slide (#slide-9). The link icon and "Copy link" only appear on hover
+// (desktop), or as a faint icon on touch screens. See slide-permalinks.js.
+interface Props {
+	number: number;
+	total: number;
+	class?: string;
+}
+
+const { number, total, class: className } = Astro.props;
+---
+
+<button
+	type="button"
+	class:list={["slide-folio", className]}
+	data-slide-number={number}
+	aria-label={`Copy link to slide ${number}`}
+>
+	<span class="count"><span class="current">{number}</span> <span class="of">/ {total}</span></span>
+	<span class="cue">
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" /></svg>
+		<span class="cue-text">Copy link</span>
+	</span>
+	<span class="done" aria-live="polite">
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4.5 12.75 6 6 9-13.5" /></svg>
+		Copied link
+	</span>
+</button>
+
+<style>
+	.slide-folio {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		padding: 6px 0;
+		margin: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		cursor: pointer;
+		font-family: var(--font-sans);
+		font-size: 13px;
+		line-height: 1;
+		letter-spacing: -0.005em;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		color: var(--color-gray-500);
+		transition: color var(--dur-quick) var(--ease-hover);
+	}
+
+	.of {
+		color: var(--color-gray-400);
+		transition: color var(--dur-quick) var(--ease-hover);
+	}
+
+	svg {
+		width: 12px;
+		height: 12px;
+		flex: none;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.cue,
+	.done {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+	}
+
+	/* Hidden until hover: the folio reads as a page number at rest */
+	.cue {
+		opacity: 0;
+		transform: translateX(-3px);
+		transition:
+			opacity var(--dur-quick) var(--ease-hover),
+			transform var(--dur-base) var(--ease-out);
+	}
+
+	:global(.scrolly-images:hover) .slide-folio,
+	.slide-folio:focus-visible {
+		color: var(--color-gray-600);
+	}
+
+	.slide-folio:hover {
+		color: var(--color-gray-800);
+	}
+
+	.slide-folio:hover .of {
+		color: var(--color-gray-500);
+	}
+
+	:global(.scrolly-images:hover) .cue,
+	.slide-folio:hover .cue,
+	.slide-folio:focus-visible .cue {
+		opacity: 1;
+		transform: none;
+	}
+
+	/* No hover on touch screens: show a faint icon, without the words */
+	@media (hover: none) {
+		.cue {
+			opacity: 0.6;
+			transform: none;
+		}
+		.cue-text {
+			display: none;
+		}
+	}
+
+	.done {
+		display: none;
+		color: var(--color-crimson);
+	}
+
+	.slide-folio[data-copied] .count,
+	.slide-folio[data-copied] .cue {
+		display: none;
+	}
+
+	.slide-folio[data-copied] .done {
+		display: inline-flex;
+		animation: folio-settle var(--dur-base) var(--ease-out);
+	}
+
+	@keyframes folio-settle {
+		from {
+			opacity: 0;
+			transform: translateY(2px);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.cue,
+		.slide-folio[data-copied] .done {
+			transition: none;
+			animation: none;
+		}
+	}
+</style>

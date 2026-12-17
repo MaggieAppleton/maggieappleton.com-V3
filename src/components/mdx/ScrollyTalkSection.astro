@@ -1,6 +1,7 @@
 ---
 import { Picture } from "astro:assets";
 import type { ImageMetadata } from "astro";
+import SlideFolio from "./SlideFolio.astro";
 
 type ImageEntry = string | { src: string; background?: string; title?: string };
 
@@ -58,6 +59,7 @@ const matteAttrs = (background?: string) =>
 		: {};
 
 const widths = [600, 900, 1200];
+const total = images.length;
 ---
 
 <div class="scrolly-section" data-scrolly-id={sectionId} data-reveal-src={revealSrc}>
@@ -108,6 +110,7 @@ const widths = [600, 900, 1200];
 			}
 				</>
 			)}
+			<SlideFolio class="stack-folio" number={1} total={total} />
 		</div>
 	</div>
 
@@ -139,6 +142,7 @@ const widths = [600, 900, 1200];
 							formats={["avif", "webp", "jpg"]}
 						/>
 					)}
+					<SlideFolio number={i + 1} total={total} />
 				</div>
 			))
 		}
@@ -156,10 +160,15 @@ ${images.map((_, i) => `  [data-scrolly-id="${sectionId}"] .scrolly-text [data-s
 <script>
 	import scrollama from "scrollama";
 	import { setupRevealTalk } from "../../scripts/reveal-talk.js";
+	import { setupSlidePermalinks } from "../../scripts/slide-permalinks.js";
 
 	const setupRevealTalks = () => document.querySelectorAll<HTMLElement>("[data-reveal-src]").forEach(setupRevealTalk);
 	setupRevealTalks();
 	document.addEventListener("astro:page-load", setupRevealTalks);
+
+	const setupPermalinks = () => document.querySelectorAll<HTMLElement>("[data-scrolly-id]").forEach(setupSlidePermalinks);
+	setupPermalinks();
+	document.addEventListener("astro:page-load", setupPermalinks);
 	(() => {
 		const scrollers: any[] = [];
 
@@ -259,6 +268,13 @@ ${images.map((_, i) => `  [data-scrolly-id="${sectionId}"] .scrolly-text [data-s
 
 	@media (prefers-reduced-motion: reduce) {
 		[data-reveal-src] .image-stack { transition: none; }
+	}
+
+	/* The slide's folio sits just under the frame's bottom-left corner */
+	.image-stack :global(.stack-folio) {
+		position: absolute;
+		left: 0;
+		top: calc(100% + 8px);
 	}
 
 	.image-stack :global(picture) {
@@ -373,7 +389,11 @@ ${images.map((_, i) => `  [data-scrolly-id="${sectionId}"] .scrolly-text [data-s
 
 		.mobile-image {
 			display: block;
-			margin-bottom: var(--space-s);
+			margin-bottom: calc(var(--space-s) - 8px);
+		}
+
+		.mobile-image :global(.slide-folio) {
+			margin-top: 4px;
 		}
 
 		.scrolly-text :global([data-slide]) {
