@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { scanSourceMarkers } from "../source/writing-markers.mjs";
+import { collapseMarkerText, isEmptyLinkUrl, markerSpanIn, scanSourceMarkers } from "../source/writing-markers.mjs";
 
 const HIGHLIGHT = "editor-marker-jump";
 const HIGHLIGHT_MS = 3200;
 // Rescanning parses the whole document. Exports happen every couple of seconds
 // while writing, so a longer delay than that runs the scan only once typing stops.
 const SCAN_DELAY_MS = 3000;
-// The rich-text engine renders an empty markdown link with a placeholder URL.
-const EMPTY_HREFS = new Set(["", "https://"]);
 
 /** Live marker list. Keeps the last good scan while the source is mid-edit and unparseable. */
 export function useWritingMarkers(source) {
@@ -21,8 +19,6 @@ export function useWritingMarkers(source) {
 	}, [source]);
 	return items;
 }
-
-const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 function textNodes(root) {
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -44,20 +40,12 @@ function rangeFor(nodes, from, to) {
 	return null;
 }
 
-function patternFor(item) {
-	const anchor = escapeRegExp(item.anchor).replace(/\s+/gu, "\\s+");
-	if (item.kind === "visual") return new RegExp(`\\[\\s*visual\\s*:\\s*${anchor}`, "giu");
-	if (item.kind === "citation") return new RegExp(`\\[\\s*cit(?:ation|e)\\s*:\\s*${anchor}`, "giu");
-	if (item.kind === "note") return new RegExp(`\\[\\s*${anchor}`, "gu");
-	return new RegExp(anchor, "gu");
-}
-
 /** Locate a marker in the rendered editor DOM. Returns a Range or null. */
 export function findMarkerRange(root, item) {
 	if (!root || !item.anchor) return null;
 	if (item.kind === "emptyLink") {
-		const links = [...root.querySelectorAll("a")].filter((link) => EMPTY_HREFS.has(link.getAttribute("href") ?? "")
-			&& link.textContent.replace(/\s+/gu, " ").trim() === item.anchor);
+		const links = [...root.querySelectorAll("a")].filter((link) => isEmptyLinkUrl(link.getAttribute("href"))
+			&& collapseMarkerText(link.textContent) === item.anchor);
 		const link = links[item.occurrence] ?? links[0];
 		if (!link) return null;
 		const range = document.createRange();
@@ -66,15 +54,8 @@ export function findMarkerRange(root, item) {
 	}
 	const nodes = textNodes(root);
 	const flat = nodes.map((node) => node.nodeValue).join("");
-	const matches = [...flat.matchAll(patternFor(item))];
-	const match = matches[item.occurrence] ?? matches[0];
-	if (!match) return null;
-	let end = match.index + match[0].length;
-	if (item.kind !== "todo") {
-		const close = flat.indexOf("]", end);
-		if (close !== -1 && close - end < 4000) end = close + 1;
-	}
-	return rangeFor(nodes, match.index, end);
+	const span = markerSpanIn(flat, item, { wholeTodo: true });
+	return span ? rangeFor(nodes, span.start, span.end) : null;
 }
 
 let clearTimer;

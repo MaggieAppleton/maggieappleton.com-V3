@@ -15,6 +15,10 @@ function plainText(node) {
 	return (node.children ?? []).map(plainText).join("");
 }
 
+export function collapseMarkerText(text) {
+	return collapse(text);
+}
+
 function collapse(text) {
 	return text.replace(/\\([[\]])/gu, "$1").replace(/\s+/gu, " ").trim();
 }
@@ -163,7 +167,7 @@ export function scanWritingMarkers(document) {
 			const lineEnd = text.indexOf("\n", match.index);
 			const around = text.slice(lineStart, lineEnd === -1 ? undefined : lineEnd);
 			add("todo", start + match.index, start + match.index + match[0].length, around,
-				{ anchor: anchorOf(around.slice(around.indexOf(match[0]))) });
+				{ anchor: anchorOf(text.slice(match.index, lineEnd === -1 ? undefined : lineEnd)), token: match[0] });
 		}
 		for (const match of text.matchAll(/\[\^[^\]\s]+\](?!:)/gu)) {
 			add("todo", start + match.index, start + match.index + match[0].length,
@@ -206,4 +210,105 @@ export function countMarkersByKind(items) {
 	for (const kind of MARKER_KINDS) counts[kind] = 0;
 	for (const item of items) counts[item.kind]++;
 	return counts;
+}
+
+// The rich-text engine renders an empty markdown link with a placeholder URL.
+const EMPTY_LINK_URLS = new Set(["", "https://", "http://", "#"]);
+
+/** True for `[text]()` and the placeholder URLs the editor gives such links. */
+export function isEmptyLinkUrl(url) {
+	return EMPTY_LINK_URLS.has(String(url ?? "").trim());
+}
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/** A pattern for where a marker starts in rendered text (what the reader sees, not the MDX). */
+export function markerPattern(item) {
+	const anchor = escapeRegExp(item.anchor).replace(/\s+/gu, "\\s+");
+	if (item.kind === "visual") return new RegExp(`\\[\\s*visual\\s*:\\s*${anchor}`, "giu");
+	if (item.kind === "citation") return new RegExp(`\\[\\s*cit(?:ation|e)\\s*:\\s*${anchor}`, "giu");
+	if (item.kind === "note") return new RegExp(`\\[\\s*${anchor}`, "gu");
+	return new RegExp(anchor, "gu");
+}
+
+/** The closing bracket that balances the one at `open`, or -1. */
+function closingBracket(text, open) {
+	let depth = 0;
+	for (let index = open; index < text.length && index - open < 4000; index++) {
+		if (text[index] === "\n" && text[index + 1] === "\n") return -1;
+		if (text[index] === "[") depth++;
+		else if (text[index] === "]" && --depth === 0) return index;
+	}
+	return -1;
+}
+
+/**
+ * Where a scanned marker sits in rendered text. Returns `{ start, end }`, with
+ * bracketed markers spanning `[` to `]` and TODOs covering the word alone (or
+ * the line's opening words with `wholeTodo`), or null.
+ */
+export function markerSpanIn(text, item, { wholeTodo = false } = {}) {
+	if (!item?.anchor || item.kind === "emptyLink") return null;
+	const matches = [...text.matchAll(markerPattern(item))];
+	const match = matches[item.occurrence] ?? matches[0];
+	if (!match) return null;
+	if (item.kind === "todo") {
+		const token = wholeTodo || !item.token ? match[0] : item.token;
+		return { start: match.index, end: match.index + token.length };
+	}
+	const close = closingBracket(text, match.index);
+	return { start: match.index, end: close === -1 ? match.index + match[0].length : close + 1 };
+}
+
+/**
+ * Widen a removal so the sentence still reads cleanly: one neighbouring space
+ * goes with it, and a TODO takes its trailing colon or dash.
+ */
+export function tidyRemoval(text, start, end, { kind } = {}) {
+	if (kind === "todo") {
+		const trailing = /^\s*[:\u2013\u2014-]?[ \t]*/u.exec(text.slice(end))?.[0] ?? "";
+		end += trailing.length;
+	}
+	const before = text[start - 1];
+	const after = text[end];
+	const blockStart = start === 0 || before === "\n";
+	const blockEnd = end === text.length || after === "\n";
+	if ((before === " " || before === "\t") && (blockEnd || /[\s.,;:!?)\]\u2026\u2014]/u.test(after))) start--;
+	else if (blockStart && (after === " " || after === "\t")) end++;
+	return { start, end };
+}
+
+const NOTE_PREFIX = /^\[\s*(?:(?:note|nb|n\.b\.)\s*:\s*)?/iu;
+
+/** Split a bracketed note into the text a footnote should hold, with offsets inside the marker. */
+export function noteFootnoteParts(markerText) {
+	if (!markerText.startsWith("[") || !markerText.endsWith("]")) return null;
+	const innerStart = NOTE_PREFIX.exec(markerText)[0].length;
+	const body = markerText.slice(innerStart, -1);
+	const innerEnd = innerStart + body.trimEnd().length;
+	return { innerStart, innerEnd, text: markerText.slice(innerStart, innerEnd) };
+}
+
+/** Inline actions the TODO drawer offers for a marker, most useful first. */
+export function markerActions(item) {
+	if (item.kind === "emptyLink") return ["addUrl"];
+	if (item.kind === "citation") return ["findSources", "resolve"];
+	if (item.kind === "note") return ["toFootnote", "resolve"];
+	if (item.kind === "visual") return ["resolve"];
+	if (item.kind === "todo" && item.token) return ["resolve"];
+	return [];
+}
+
+/**
+ * The claim a `[citation: question]` marker asks about: the sentence's prose
+ * around the marker. Offsets are within `sentence`.
+ */
+export function citationClaimFor(sentence, markerStart, markerEnd) {
+	const pick = (from, to) => {
+		const slice = sentence.slice(from, to);
+		const lead = slice.length - slice.trimStart().length;
+		const text = slice.trim().replace(/[\s.,;:!?\u2026]+$/u, "");
+		return text.length >= 3 ? { start: from + lead, end: from + lead + text.length, text } : null;
+	};
+	return pick(0, markerStart) ?? pick(markerEnd, sentence.length);
 }

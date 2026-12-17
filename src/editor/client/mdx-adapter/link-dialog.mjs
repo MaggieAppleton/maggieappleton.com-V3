@@ -5,14 +5,19 @@ import {
 	showLinkTitleField$, switchFromPreviewToLinkEdit$, updateLink$,
 	useCellValues, usePublisher, useTranslation,
 } from "@mdxeditor/editor";
-import { ArrowSquareOut, Check, Copy, LinkBreak, PencilSimple } from "@phosphor-icons/react";
+import { $isLinkNode } from "@lexical/link";
+import { $getNodeByKey, $isTextNode } from "lexical";
+import { ArrowSquareOut, Check, Copy, LinkBreak, LinkSimple, PencilSimple } from "@phosphor-icons/react";
 import React, { useEffect, useRef, useState } from "react";
 
+import { isEmptyLinkUrl } from "../../source/writing-markers.mjs";
 import { Button, ButtonGroup } from "./link-menu-controls.mjs";
 
 const h = React.createElement;
 
 function LinkEditForm({ state, showLinkTitleField, onSubmit, onCancel, t }) {
+	// Filling in a `[text]()` placeholder; a brand-new link keeps the plain "Save".
+	const adding = Boolean(state.linkNodeKey) && isEmptyLinkUrl(state.initialUrl);
 	const [url, setUrl] = useState(state.url);
 	const [text, setText] = useState(state.text);
 	const [title, setTitle] = useState(state.title);
@@ -40,14 +45,16 @@ function LinkEditForm({ state, showLinkTitleField, onSubmit, onCancel, t }) {
 	},
 	field("local-link-url", t("createLink.url", "URL"), url, setUrl, {
 		type: "text", inputMode: "url", autoFocus: true,
-		placeholder: t("createLink.urlPlaceholder", "Select or paste an URL"),
+		placeholder: t("createLink.urlPlaceholder", "Paste a URL"),
 		"data-editor-dialog": true,
+		onFocus: (event) => event.target.select(),
 	}),
 	state.withAnchorText && field("local-link-text", t("createLink.text", "Anchor text"), text, setText),
 	showLinkTitleField && field("local-link-title", t("createLink.title", "Link title"), title, setTitle),
 	h("div", { className: "local-link-form-actions" },
 		h(Button, { type: "reset", variant: "ghost", size: "sm" }, t("dialogControls.cancel", "Cancel")),
-		h(Button, { type: "submit", variant: "default", size: "sm" }, t("dialogControls.save", "Save"))));
+		h(Button, { type: "submit", variant: "default", size: "sm" },
+			adding ? "Add link" : t("dialogControls.save", "Save"))));
 }
 
 function LinkPreview({ state, onClickLink, edit, remove, t }) {
@@ -59,6 +66,20 @@ function LinkPreview({ state, onClickLink, edit, remove, t }) {
 		? t("linkPreview.open", `Open {{url}} in new window`, { url: state.url })
 		: state.url;
 	const retainSelection = (event) => event.preventDefault();
+	const unlink = h(Button, {
+		variant: "ghost", size: "icon", title: t("linkPreview.remove", "Remove link"),
+		"aria-label": t("linkPreview.remove", "Remove link"),
+		onMouseDown: retainSelection, onClick: remove,
+	}, h(LinkBreak, { size: 17, "aria-hidden": true }));
+	if (isEmptyLinkUrl(state.url)) {
+		return h("div", { className: "local-link-preview local-link-preview--empty" },
+			h("span", { className: "local-link-preview-missing", "data-testid": "link-dialog-empty" }, "No URL yet"),
+			h(ButtonGroup, { "aria-label": "Link actions" },
+				h(Button, { variant: "default", size: "sm", className: "local-link-add-url",
+					onMouseDown: retainSelection, onClick: edit },
+				h(LinkSimple, { size: 15, weight: "bold", "aria-hidden": true }), "Add URL"),
+				unlink));
+	}
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(state.url);
@@ -87,7 +108,7 @@ function LinkPreview({ state, onClickLink, edit, remove, t }) {
 		external && h(ArrowSquareOut, { size: 16, weight: "bold", "aria-hidden": true })),
 		h(ButtonGroup, { "aria-label": "Link actions" },
 			h(Button, {
-				variant: "ghost", size: "icon", title: t("linkPreview.edit", "Edit link URL"),
+				variant: "ghost", size: "icon", title: "Edit link URL and text",
 				"aria-label": t("linkPreview.edit", "Edit link URL"),
 				onMouseDown: retainSelection, onClick: edit,
 			}, h(PencilSimple, { size: 17, "aria-hidden": true })),
@@ -96,13 +117,30 @@ function LinkPreview({ state, onClickLink, edit, remove, t }) {
 				"aria-label": t("linkPreview.copyToClipboard", "Copy to clipboard"),
 				onMouseDown: retainSelection, onClick: copy,
 			}, h(copied ? Check : Copy, { size: 17, "aria-hidden": true })),
-			h(Button, {
-				variant: "ghost", size: "icon", title: t("linkPreview.remove", "Remove link"),
-				"aria-label": t("linkPreview.remove", "Remove link"),
-				onMouseDown: retainSelection, onClick: remove,
-			}, h(LinkBreak, { size: 17, "aria-hidden": true }))),
+			unlink),
 		h("span", { className: "editor-dock-sr-only", role: "status" },
 			copied ? t("linkPreview.copied", "Copied!") : ""));
+}
+
+/**
+ * Save an edit to a known link node by key. MDXEditor's own update follows the
+ * editor's tracked selection, which a drawer or click may have moved; a key
+ * can't drift. Returns false when the node is gone.
+ */
+function applyToLink(editor, key, { url, text, title }, withAnchorText) {
+	let applied = false;
+	editor?.update(() => {
+		const node = $getNodeByKey(key);
+		if (!$isLinkNode(node)) return;
+		node.setURL(url);
+		node.setTitle(title || null);
+		const first = node.getFirstChild();
+		if (withAnchorText && text && $isTextNode(first) && node.getChildrenSize() === 1
+			&& first.getTextContent() !== text) first.setTextContent(text);
+		node.selectEnd();
+		applied = true;
+	}, { discrete: true });
+	return applied;
 }
 
 /** Render MDXEditor's link state without replacing its link mutation signals. */
@@ -117,29 +155,62 @@ export function LocalLinkDialog() {
 	const edit = usePublisher(switchFromPreviewToLinkEdit$);
 	const remove = usePublisher(removeLink$);
 	const t = useTranslation();
+	const stateRef = useRef(state);
+	stateRef.current = state;
+	// Set when the writer clicks an empty link, so its preview opens straight into URL entry.
+	const editOnPreview = useRef(false);
 
 	useEffect(() => {
 		const scrollContainer = wrapper?.closest(".mdxeditor-root-contenteditable");
-		const update = () => editor?.getEditorState().read(() => publishWindowChange(true));
+		const update = () => {
+			const current = stateRef.current;
+			// Re-deriving from the selection would drop an open form back to the preview,
+			// so an edit only follows its link on screen.
+			if (current.type === "edit") {
+				const element = current.linkNodeKey ? editor?.getElementByKey(current.linkNodeKey) : null;
+				const box = element?.getBoundingClientRect();
+				if (box) publishState({ ...current, rectangle: { top: box.top, left: box.left, width: box.width, height: box.height } });
+				return;
+			}
+			// A dismissed preview stays closed while the page scrolls under the caret.
+			if (current.type === "preview") reopen();
+		};
+		const reopen = () => editor?.getEditorState().read(() => publishWindowChange(true));
+		const linkAt = (event) => event.target.closest?.("a")?.closest('[contenteditable="true"]')
+			? event.target.closest("a") : null;
+		const notePress = (event) => {
+			const link = linkAt(event);
+			editOnPreview.current = Boolean(link && event.button === 0 && isEmptyLinkUrl(link.getAttribute("href")));
+		};
 		// The preview follows selection changes, so clicking a link whose preview was
 		// just dismissed (the caret is already there) would otherwise leave it closed.
 		const reopenOnLinkClick = (event) => {
-			if (event.target.closest?.("a")?.closest('[contenteditable="true"]')) update();
+			if (!linkAt(event)) return;
+			if (stateRef.current.type !== "edit") reopen();
 		};
 		window.addEventListener("resize", update);
 		window.addEventListener("scroll", update);
 		scrollContainer?.addEventListener("scroll", update);
+		wrapper?.addEventListener("pointerdown", notePress, true);
 		wrapper?.addEventListener("click", reopenOnLinkClick);
 		return () => {
 			window.removeEventListener("resize", update);
 			window.removeEventListener("scroll", update);
 			scrollContainer?.removeEventListener("scroll", update);
+			wrapper?.removeEventListener("pointerdown", notePress, true);
 			wrapper?.removeEventListener("click", reopenOnLinkClick);
 		};
-	}, [editor, wrapper, publishWindowChange]);
+	}, [editor, wrapper, publishWindowChange, publishState]);
+
+	useEffect(() => {
+		if (state.type !== "preview" || !editOnPreview.current) return;
+		editOnPreview.current = false;
+		if (isEmptyLinkUrl(state.url)) edit();
+	}, [state, edit]);
 
 	if (state.type === "inactive") return null;
 	const rect = state.rectangle;
+	const empty = state.type === "preview" && isEmptyLinkUrl(state.url);
 	return h(RadixPopover.Root, { open: true },
 		h(RadixPopover.Anchor, {
 			className: "local-link-anchor",
@@ -150,6 +221,7 @@ export function LocalLinkDialog() {
 			h(RadixPopover.Content, {
 				className: "local-link-dialog",
 				"data-mode": state.type,
+				"data-empty": empty || undefined,
 				sideOffset: 6,
 				collisionPadding: 12,
 				updatePositionStrategy: "always",
@@ -166,7 +238,12 @@ export function LocalLinkDialog() {
 			state.type === "edit"
 				? h(LinkEditForm, { key: `${state.linkNodeKey}:${state.initialUrl}`,
 					state, showLinkTitleField, onSubmit: (payload) => {
-						updateLink(payload);
+						const url = (payload.url ?? "").trim();
+						const fields = { url, text: (payload.text ?? "").trim(), title: (payload.title ?? "").trim() };
+						if (url && state.linkNodeKey && applyToLink(editor, state.linkNodeKey, fields, state.withAnchorText)) {
+							publishState({ type: "preview", linkNodeKey: state.linkNodeKey, rectangle: state.rectangle,
+								title: fields.title, url, href: url });
+						} else updateLink(payload);
 						editor?.focus();
 					}, onCancel: cancelEdit, t })
 				: h(LinkPreview, { state, onClickLink, edit, remove: () => {

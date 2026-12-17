@@ -109,7 +109,8 @@ function Claim({ claim, result, notice, onFindSources, onInsertCitation, onInser
 					? React.createElement(SpinnerGapIcon, { size: 18, className: "wa-citation-spinner", "aria-hidden": "true" })
 					: React.createElement(FileMagnifyingGlassIcon, { size: 18, "aria-hidden": "true" }))),
 		notice && React.createElement("span", { className: "visually-hidden", role: "alert" }, notice),
-		React.createElement("p", { className: "wa-citation-guidance" }, sourceTypeLabel(claim.sourceType)),
+		React.createElement("p", { className: "wa-citation-guidance" },
+			claim.question !== undefined ? "The claim beside your marker" : sourceTypeLabel(claim.sourceType)),
 		status === "error" && React.createElement("p", { className: "wa-citation-error", role: "alert" }, result.error || "Sources unavailable."),
 		status === "ready" && sources.length === 0 && React.createElement("p", { className: "wa-citation-empty wa-citation-no-results" }, "No matching sources found."),
 		sources.map((source, index) => React.createElement(Source, { key: source.url || `${source.title}-${index}`, claim, source,
@@ -117,11 +118,20 @@ function Claim({ claim, result, notice, onFindSources, onInsertCitation, onInser
 }
 
 /** The citation-only body rendered inside a pinned check popover. */
-export function CitationPopover({ citation, onFindSources, onInsertCitation, onInsertAcademicReference, onRetryCitation }) {
+export function CitationPopover({ citation, onFindSources, onInsertCitation, onInsertAcademicReference, onRetryCitation,
+	onMarkerRemoval }) {
 	if (!citation) return null;
 	const claims = Array.isArray(citation.claims) ? citation.claims : [];
 	const results = citation.results ?? {};
+	const marker = citation.marker;
 	return React.createElement("div", { className: "wa-citation-popover" },
+		marker && React.createElement("div", { className: "wa-citation-marker" },
+			marker.question && React.createElement("p", { className: "wa-citation-question" },
+				React.createElement("span", null, "Your note"), marker.question),
+			React.createElement("label", { className: "wa-citation-marker-option" },
+				React.createElement("input", { type: "checkbox", checked: marker.removeOnInsert,
+					onChange: (event) => onMarkerRemoval?.(event.target.checked) }),
+				"Remove the [citation] marker when I insert a source")),
 		citation.status === "loading" && React.createElement("div", { className: "wa-citation-loading", role: "status" },
 			React.createElement("span", { className: "visually-hidden" }, "Finding claims…"),
 			React.createElement("div", { className: "wa-citation-skeleton", "aria-hidden": "true" },

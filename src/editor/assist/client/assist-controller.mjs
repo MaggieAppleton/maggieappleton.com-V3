@@ -1,5 +1,6 @@
 import { $createRangeSelection, $createTextNode, $getNodeByKey, $getRoot, $isTextNode, $setSelection } from "lexical";
 import { validateAcademicFields } from "../../source/academic-reference.mjs";
+import { citationClaimFor, markerPattern } from "../../source/writing-markers.mjs";
 import { $createAcademicReferenceNode } from "../../client/mdx-adapter/academic-reference-node.mjs";
 import { $toggleLink } from "@lexical/link";
 import { createAnnotationStore } from "./annotation-store.mjs";
@@ -218,7 +219,9 @@ export function createAssistController({ editor, wrapper, transport, documentId,
 		return range.toString();
 	}
 	function currentCitation(snapshot, annotation, claim) {
-		const current = store.getAnnotations().find((item) => item.id === annotation?.id);
+		// A `[citation: …]` marker from the TODO drawer is not a judged annotation, so it isn't in the store.
+		const current = store.getAnnotations().find((item) => item.id === annotation?.id)
+			?? (annotation?.marker ? annotation : null);
 		const sentenceId = current?.target?.sentenceId;
 		if (current?.kind !== "citation" || !["sentence", "span"].includes(current.target?.type)
 			|| !sentenceId || !Number.isInteger(claim?.start) || !Number.isInteger(claim?.end)
@@ -231,9 +234,50 @@ export function createAssistController({ editor, wrapper, transport, documentId,
 		return points ? { current, sentence, points } : null;
 	}
 
+	function markerRect(sentenceId, text) {
+		const sentence = sentenceFor(model.getSnapshot(), sentenceId)?.sentence;
+		const start = sentence?.text.indexOf(text) ?? -1;
+		return start === -1 ? null : model.rangeForSpan(sentenceId, start, start + text.length)?.getBoundingClientRect() ?? null;
+	}
+
 	return {
 		model, store,
 		anchorRectFor: currentAnchorRect,
+		/**
+		 * A citation check for a `[citation: question]` marker scanned from the source:
+		 * the sentence holding it, and the claim beside it. Scrolls it into view.
+		 * Returns `{ annotation, claim, sentence, anchorRect, anchorRectFor }` or null.
+		 */
+		citationMarkerTarget(item) {
+			const matches = [];
+			for (const block of model.getSnapshot().blocks) {
+				for (const sentence of block.sentences) {
+					for (const match of sentence.text.matchAll(markerPattern(item))) matches.push({ sentence, match });
+				}
+			}
+			const found = matches[item.occurrence] ?? matches[0];
+			if (!found) return null;
+			const { sentence, match } = found;
+			const close = sentence.text.indexOf("]", match.index);
+			const end = close === -1 ? sentence.text.length : close + 1;
+			const span = citationClaimFor(sentence.text, match.index, end);
+			if (!span) return null;
+			const question = (item.text ?? "").trim();
+			const claim = { ...span,
+				sourceType: (question ? `Source answering: ${question}` : "Source for this claim").slice(0, 100),
+				query: (question ? `${span.text}. Question: ${question}` : span.text).slice(0, 500),
+				question };
+			const markerText = sentence.text.slice(match.index, end);
+			const range = model.rangeForSpan(sentence.id, match.index, end);
+			const element = range?.startContainer?.nodeType === 3 ? range.startContainer.parentElement : range?.startContainer;
+			element?.scrollIntoView?.({ block: "center", behavior: "auto" });
+			const annotation = { id: `marker:citation:${item.anchor}:${item.occurrence}`, tool: "checks", kind: "citation",
+				marker: true, unitHash: sentence.hash, target: { type: "sentence", sentenceId: sentence.id },
+				data: { reason: question ? `Your note asks: ${question}` : "You marked this claim for a citation." } };
+			return { annotation, claim, sentence: sentence.text,
+				anchorRect: range?.getBoundingClientRect() ?? null,
+				anchorRectFor: () => markerRect(sentence.id, markerText) };
+		},
 		getRoleAtSelection() {
 			const selection = root.ownerDocument.getSelection();
 			if (!selection?.anchorNode || !selection.focusNode

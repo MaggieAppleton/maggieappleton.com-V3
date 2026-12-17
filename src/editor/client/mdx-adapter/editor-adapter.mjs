@@ -19,6 +19,7 @@ import { createFootnotePlugin } from "./footnotes.mjs";
 import { createWikiLinkPickerPlugin } from "./wiki-link-picker.mjs";
 import { createAcademicReferencePlugin } from "./academic-reference-plugin.mjs";
 import { AcademicReferenceNode } from "./academic-reference-node.mjs";
+import { createMarkerActionsPlugin } from "./marker-actions.mjs";
 
 /** One production adapter for the live page and the actual-engine corpus harness. */
 export function createEditorAdapter({ source, renderedRoot = null, renderedRegistry = null,
@@ -32,6 +33,9 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 	let lastRecoveryRegionKeys = null;
 	// Numbers saved since mount count too, so a re-added footnote never reuses one.
 	const footnotes = createFootnotePlugin({
+		sourceText: () => `${sourceDocument.source}\n${acknowledgedDocument.source}`,
+	});
+	const markerActions = createMarkerActionsPlugin({
 		sourceText: () => `${sourceDocument.source}\n${acknowledgedDocument.source}`,
 	});
 	const original = new Map();
@@ -143,6 +147,7 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 			createKeyboardSelectionSyncPlugin(),
 			createSelectionMenuPlugin({ insertFootnote: (options) => footnotes.insert(options) }),
 			footnotes.plugin,
+			markerActions.plugin,
 			createWikiLinkPickerPlugin(),
 			identity.plugin,
 		],
@@ -156,6 +161,8 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 		wiki: { selectedTarget: wiki.selectedTarget, applyTarget: wiki.applyTarget },
 		/** Editor commands other features can call, e.g. "Convert to footnote". */
 		footnotes: { insert: footnotes.insert },
+		/** TODO drawer actions: resolve, toFootnote, addUrl. */
+		markers: markerActions.actions,
 		acknowledgeSource(source) { acknowledgedDocument = createSourceDocument(source); },
 	};
 }

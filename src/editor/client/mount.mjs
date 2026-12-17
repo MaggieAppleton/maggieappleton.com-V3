@@ -491,6 +491,15 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock,
 		React.createElement(ReadingMetrics, { source: state.source }),
 		React.createElement(EditorDock, { previewUrl: boot.document.previewUrl, state: dockState, recovery, discarded,
 			protectedWarning, onRestoreRecovery: restoreRecovery, markers,
+			markerActions: lockState.mode === "owner" ? {
+				resolve: (item) => adapterRef.current.markers.resolve(item),
+				toFootnote: (item) => adapterRef.current.markers.toFootnote(item),
+				addUrl: (item) => adapterRef.current.markers.addUrl(item),
+				undo: () => adapterRef.current.markers.undo(),
+				findSources: assist.findSourcesForMarker ? (item) => assist.findSourcesForMarker(item, {
+					onInserted: () => adapterRef.current.markers.resolve(item),
+				}) : null,
+			} : null,
 			...assist.dock,
 			checkpointProps: {
 				commit: (message) => transportRef.current.checkpoint(message),

@@ -61,7 +61,7 @@ export function AssistSurface({
 	lexicalEditor, assistController, assistStatus, assistTransport, title, chatSessions,
 	hover, setHover, pinned, setPinned, roleAnnouncement,
 	checkGenerated, citationData, findCitationSources, insertCitation, insertAcademicReference, retryCitationExtraction,
-	openWordFinder, closeWordFinder,
+	setMarkerRemoval, openWordFinder, closeWordFinder,
 }) {
 	return React.createElement(React.Fragment, null,
 		React.createElement("span", { id: "wa-role-status", className: "visually-hidden",
@@ -117,9 +117,10 @@ export function AssistSurface({
 			citation: citationData[`${pinned.annotation.id}:${pinned.annotation.unitHash}`],
 			onFindSources: findCitationSources, onInsertCitation: insertCitation,
 			onInsertAcademicReference: insertAcademicReference,
-			onRetryCitation: retryCitationExtraction,
+			onRetryCitation: retryCitationExtraction, onMarkerRemoval: setMarkerRemoval,
 			fallbackFocus: lexicalEditor?.getRootElement(), onClose: () => setPinned(null),
-			onDismiss: () => assistController.dismiss(pinned.annotation),
+			// A drawer marker isn't a judged check, so there is nothing to dismiss for later.
+			onDismiss: pinned.annotation.marker ? undefined : () => assistController.dismiss(pinned.annotation),
 			onApply: (value) => pinned.annotation.kind === "mixed-metaphor"
 				? assistController.applyBlock?.(pinned.annotation, value) : assistController.apply(pinned.annotation, value),
 			canApply: assistController.canApply(pinned.annotation), canApplyBlock: assistController.canApplyBlock?.(pinned.annotation),

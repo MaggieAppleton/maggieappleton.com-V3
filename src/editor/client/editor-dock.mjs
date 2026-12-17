@@ -136,7 +136,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 	onRestoreRecovery, onClearDiscarded, onAcceptDisk, onKeepMine = () => {}, onRetry, sourceForBackup,
 	onBackupPrepared = () => {},
 	assistOpen = false, onAssistToggle = () => {}, assistPanelProps = {},
-	historyProps = null, checkpointProps = null, frontmatterProps = null, markers = [] }) {
+	historyProps = null, checkpointProps = null, frontmatterProps = null, markers = [], markerActions = null }) {
 	const [open, setOpen] = useState(false);
 	const [historyOpen, setHistoryOpen] = useState(false);
 	const historyPanelRef = useRef(null);
@@ -384,7 +384,7 @@ export function EditorDock({ previewUrl, state, recovery, discarded, protectedWa
 		frontmatterProps && React.createElement(FrontmatterDrawer, { ...frontmatterProps, open: frontmatterOpen,
 			panelRef: frontmatterPanelRef, onClose: () => setFrontmatterOpen(false) }),
 		React.createElement(MarkerDrawer, { open: markersOpen, items: markers, panelRef: markersPanelRef,
-			onClose: () => setMarkersOpen(false) }),
+			actions: markerActions, onClose: () => setMarkersOpen(false) }),
 		open && hasActions && React.createElement("div", { id: "editor-dock-panel", ref: panelRef,
 			className: "editor-dock-panel", role: "region", "aria-label": "Writing editor details" },
 			protectedWarning && React.createElement(PanelSection, { title: "Writing notice", alert: true },
