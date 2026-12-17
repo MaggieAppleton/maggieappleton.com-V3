@@ -167,5 +167,8 @@ export function mountTalkSlides(article) {
 		window.removeEventListener("touchmove", onGesture);
 		window.removeEventListener("resize", schedule);
 		active?.removeAttribute(ACTIVE);
+		active = null;
+		for (const section of sections) for (const step of stepsOf(section)) delete step.dataset[LABEL];
+		sections = [];
 	};
 }

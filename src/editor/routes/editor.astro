@@ -119,7 +119,8 @@ Astro.response.headers.set("Cache-Control", "no-store");
 		<script id="local-editor-bootstrap" type="application/json" set:html={bootstrap} />
 		<script is:inline type="module">
 			import { mountWritingEditor } from "/src/editor/client/mount.mjs";
-			mountWritingEditor();
+			import { mountForPage } from "/src/editor/client/mount-lifecycle.mjs";
+			mountForPage(mountWritingEditor);
 		</script>
 	</PostLayout>
 ) : (

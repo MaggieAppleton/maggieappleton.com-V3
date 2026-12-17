@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hasSlideIndex, mountTalkSlides, slideLabel } from "../../src/editor/client/talk-slides.mjs";
+import { mountForPage } from "../../src/editor/client/mount-lifecycle.mjs";
 
 // A just-big-enough DOM for the talk slide labels: sections, slide blocks with
 // fixed positions, slide images, and counted window/section listeners.
@@ -174,4 +175,57 @@ test("cleanup removes every listener it added, including each section's talk:act
 	talk.section.dispatchEvent(new CustomEvent("talk:active", { detail: { step: talk.steps[0] } }));
 	env.select(talk.steps[2].paragraph);
 	assert.equal(env.frames.length, 0);
+});
+
+test("the page lifecycle tears the talk chrome down on unload and never stacks a remount", (t) => {
+	const env = installGlobals();
+	t.after(env.restore);
+	let observing = 0;
+	globalThis.MutationObserver = class {
+		observe() { observing += 1; this.live = true; }
+		disconnect() { if (this.live) observing -= 1; this.live = false; }
+	};
+	const talk = fakeTalk();
+	talk.track(env.window, "window");
+	talk.track(env.document, "document");
+	const options = { window: env.window, document: env.document };
+	const mount = () => mountTalkSlides(talk.article);
+
+	mountForPage(mount, options);
+	env.flush();
+	const once = Object.fromEntries(talk.counts);
+	assert.equal(observing, 1);
+	assert.equal(once["window:pagehide"], 1, "the lifecycle listens for unload");
+	assert.equal(talk.steps[0].dataset.editorSlideLabel, "Slide 1");
+
+	// Mounting again tears the first instance down before the second starts.
+	mountForPage(mount, options);
+	env.flush();
+	assert.deepEqual(Object.fromEntries(talk.counts), once, "a remount leaves exactly one set of listeners");
+	assert.equal(observing, 1, "a remount leaves exactly one observer");
+	assert.deepEqual(marked(talk.steps), ["1"]);
+
+	// A back/forward cache pagehide keeps the page alive, so nothing is torn down.
+	env.window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+	assert.deepEqual(Object.fromEntries(talk.counts), once);
+
+	env.window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false }));
+	for (const [key, count] of talk.counts) assert.equal(count, 0, `${key} is still listening`);
+	assert.equal(observing, 0, "the observer is disconnected");
+	assert.deepEqual(marked(talk.steps), [], "the marked block is cleared");
+	assert.deepEqual(talk.steps.map((step) => step.dataset.editorSlideLabel), [undefined, undefined, undefined], "slide labels are removed");
+});
+
+test("an Astro page swap also tears the mount down, once", (t) => {
+	const env = installGlobals();
+	t.after(env.restore);
+	let cleanups = 0;
+	const options = { window: env.window, document: env.document };
+	const teardown = mountForPage(() => () => { cleanups += 1; }, options);
+	env.document.dispatchEvent(new Event("astro:before-swap"));
+	env.window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false }));
+	teardown();
+	assert.equal(cleanups, 1);
+	// A mount that failed and returned nothing is still safe to tear down.
+	mountForPage(() => undefined, options)();
 });
