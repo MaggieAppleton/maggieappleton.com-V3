@@ -3,7 +3,7 @@ import { $applyNodeReplacement, $createTextNode, $getNodeByKey, $getSelection,
 	$isRangeSelection, TextNode } from "lexical";
 import React, { useEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext.js";
-import { isWritableWikiTarget, unescapeWikiSource, wikiTokenSource } from "../../source/wiki-token.mjs";
+import { isWritableWikiTarget, restoreWikiReferences, unescapeWikiSource, wikiTokenSource } from "../../source/wiki-token.mjs";
 
 const WIKI_TOKEN = /\[\[[^\[\]\n]+\]\]/u;
 const WIKI_TOKENS = /\[\[[^\[\]\n]+\]\]/gu;
@@ -122,6 +122,16 @@ export function createWikiLinkPlugin(sourceDocument, bodyOffset) {
 				editorWikiLink: (node) => wikiTokenSource(node.value),
 				editorEscapedWiki: (node) => wikiTokenSource(node.value, { escaped: true }),
 			} });
+			// Before source identities attach (priority 1000), so `[[Target]]` beside a
+			// `[Target]: url` definition is one text node here as in the source ledger.
+			realm.pub(addImportVisitor$, {
+				priority: 1010,
+				testNode: "root",
+				visitNode({ mdastNode, actions }) {
+					restoreWikiReferences(mdastNode, sourceDocument.source.slice(bodyOffset));
+					actions.nextVisitor();
+				},
+			});
 			realm.pub(addImportVisitor$, {
 				priority: 960,
 				testNode: (node) => node.type === "text" && WIKI_TOKEN.test(node.value),

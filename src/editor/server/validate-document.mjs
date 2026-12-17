@@ -39,8 +39,24 @@ function protectedSource(document) {
 	return regions;
 }
 
+/**
+ * Which heading this is: its level and the text outside its footnotes, with a
+ * count for identical headings, so a footnote moved to another heading shows.
+ */
+function headingKeys() {
+	const seen = new Map();
+	const textOf = (node) => node.type === "mdxJsxTextElement" && node.name === FOOTNOTE ? ""
+		: (node.value ?? "") + (node.children ?? []).map(textOf).join("");
+	return (heading) => {
+		const text = `${heading.depth}:${textOf(heading)}`;
+		seen.set(text, (seen.get(text) ?? 0) + 1);
+		return `${text}#${seen.get(text)}`;
+	};
+}
+
 function componentWrappers(document) {
 	const wrappers = [];
+	const headingKey = headingKeys();
 	function visit(node, context) {
 		let inside = context;
 		if (isWritingComponent(node)) {
@@ -48,7 +64,8 @@ function componentWrappers(document) {
 			wrappers.push({ name: node.name, shell: componentShell(node, document.source), ...context });
 			if (node.name === FOOTNOTE) inside = { ...inside, inFootnote: true };
 		}
-		if (node.type === "heading") inside = { ...inside, inHeading: true };
+		// `inHeading` names the heading, so an authored footnote can stay in its own.
+		if (node.type === "heading") inside = { ...inside, inHeading: headingKey(node) };
 		for (const child of node.children ?? []) visit(child, inside);
 	}
 	visit(document.body, { inFootnote: false, inHeading: false });
@@ -128,8 +145,9 @@ function assertComponentWrappers(original, candidate) {
 		const found = authoredKeys.indexOf(key(wrapper), next);
 		if (found !== -1) {
 			// An authored footnote may stay where it was written, but not move
-			// into a heading or another footnote.
-			if ((wrapper.inFootnote && !authored[found].inFootnote) || (wrapper.inHeading && !authored[found].inHeading)) {
+			// into a heading (or a different heading) or another footnote.
+			if ((wrapper.inFootnote && !authored[found].inFootnote)
+				|| (wrapper.inHeading && wrapper.inHeading !== authored[found].inHeading)) {
 				invalid("A footnote cannot go inside a heading or another footnote");
 			}
 			next = found + 1;

@@ -323,3 +323,53 @@ test("validation rejects moving an authored footnote into a heading or a new foo
   const legacy = `${frontmatter()}## Heading<Footnote idName={1}>Old.</Footnote>\n\nProse.\n`;
   await validate(legacy, legacy.replace("Prose.", "Edited prose."));
 });
+
+test("validation keeps a footnote written in a heading to that same heading", async () => {
+  const legacy = `${frontmatter()}## First<Footnote idName={1}>Old.</Footnote>\n\nProse.\n\n## Second\n\nMore.\n`;
+  // Staying put while its own text or the prose changes is fine.
+  await validate(legacy, legacy.replace("Old.", "Edited note."));
+  await validate(legacy, legacy.replace("More.", "More prose."));
+  // Moving it into a different heading is not, nor across into another heading of the same text.
+  await assert.rejects(validate(legacy, legacy
+    .replace("## First<Footnote idName={1}>Old.</Footnote>", "## First")
+    .replace("## Second", "## Second<Footnote idName={1}>Old.</Footnote>")), /heading or another footnote/u);
+  const twins = `${frontmatter()}## Same<Footnote idName={1}>Old.</Footnote>\n\nA.\n\n## Same\n\nB.\n`;
+  await assert.rejects(validate(twins, twins
+    .replace("## Same<Footnote idName={1}>Old.</Footnote>", "## Same")
+    .replace("## Same\n\nB.", "## Same<Footnote idName={1}>Old.</Footnote>\n\nB.")), /heading or another footnote/u);
+});
+
+test("wiki links survive a reference definition with the same label", async () => {
+  const colliding = `${frontmatter()}See [[Target]] and [[Other]] here.\n\n[Target]: https://example.com\n`;
+  const document = createSourceDocument(colliding);
+  const paragraph = paragraphWith(document.body, "See");
+  // One text node, as without the definition, so the editor shows a wiki token.
+  assert.deepEqual(paragraph.children.map((node) => [node.type, node.value]),
+    [["text", "See [[Target]] and [[Other]] here."]]);
+  assert.equal(find(document.body, (node) => node.type === "definition")?.url, "https://example.com");
+  assert.equal(serializeSourceDocument(document, { body: structuredClone(document.body) }), colliding);
+  // Editing around the authored token keeps it and the definition as written.
+  const edited = structuredClone(document.body);
+  paragraphWith(edited, "See").children[0].value = "Now see [[Target]] and [[Other]] here.";
+  const editedSource = serializeSourceDocument(document, { body: edited });
+  assert.equal(editedSource, colliding.replace("See", "Now see"));
+  await validate(colliding, editedSource);
+  // A new token is spelled so the label no longer matches the definition, and parses back as text.
+  const added = structuredClone(document.body);
+  const addedParagraph = paragraphWith(added, "See");
+  addedParagraph.children = [{ type: "text", value: "Link " },
+    { type: "editorWikiLink", value: "[[Target]]" }, { type: "text", value: " again." }];
+  const saved = serializeSourceDocument(document, { body: added });
+  assert.ok(saved.includes("Link [[&#84;arget]] again.\n\n[Target]: https://example.com\n"), saved);
+  const reparsed = createSourceDocument(saved);
+  assert.equal(paragraphWith(reparsed.body, "Link").children.length, 1);
+  assert.equal(paragraphWith(reparsed.body, "Link").children[0].value, "Link [[Target]] again.");
+  await validate(colliding, saved);
+  assert.equal(wikiTokenSource("[[target]]", { definitions: new Set(["target"]) }), "[[&#116;arget]]");
+  assert.equal(wikiTokenSource("[[Target]]", { definitions: new Set(["other"]) }), "[[Target]]");
+  // An escaped bracket or a real reference link stays as authored.
+  for (const source of [`${frontmatter()}See \\[[Target]] here.\n\n[Target]: https://example.com\n`,
+    `${frontmatter()}See [Target] here.\n\n[Target]: https://example.com\n`]) {
+    assert.ok(find(createSourceDocument(source).body, (node) => node.type === "linkReference"), source);
+  }
+});

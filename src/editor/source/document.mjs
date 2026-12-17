@@ -9,7 +9,7 @@ import { gfmToMarkdown } from "mdast-util-gfm";
 import { parseFrontmatter, frontmatterPatches } from "./frontmatter.mjs";
 import { openingTagEnd } from "./jsx-shell.mjs";
 import { FOOTNOTE_CLOSING, isNewFootnoteNode } from "./footnotes.mjs";
-import { wikiTokenSource } from "./wiki-token.mjs";
+import { definitionIdentifiers, restoreWikiReferences, wikiTokenSource } from "./wiki-token.mjs";
 import { preserveLiteralBlankLines, spliceDecodedText } from "./text-source.mjs";
 import {
 	assertProtectedRegions,
@@ -32,12 +32,26 @@ const parser = unified()
 	.use(remarkFrontmatter, ["yaml"])
 	.use(remarkGfm);
 
-const markdownOptions = { bullet: "-", extensions: [mdxToMarkdown(), gfmToMarkdown()],
-	handlers: {
-		text: (...args) => preserveLiteralBlankLines(defaultHandlers.text(...args)),
-		editorWikiLink: (node) => wikiTokenSource(node.value),
-		editorEscapedWiki: (node) => wikiTokenSource(node.value, { escaped: true }),
-	} };
+const wikiOptions = new WeakMap();
+
+/** Wiki tokens must not spell a label the document defines as a reference link. */
+function wikiOptionsFor(ledger) {
+	if (!ledger) return {};
+	if (!wikiOptions.has(ledger)) {
+		wikiOptions.set(ledger, { definitions: definitionIdentifiers(ledger.nodes.get(ledger.rootId).snapshot) });
+	}
+	return wikiOptions.get(ledger);
+}
+
+function markdownOptions(ledger) {
+	const wiki = wikiOptionsFor(ledger);
+	return { bullet: "-", extensions: [mdxToMarkdown(), gfmToMarkdown()],
+		handlers: {
+			text: (...args) => preserveLiteralBlankLines(defaultHandlers.text(...args)),
+			editorWikiLink: (node) => wikiTokenSource(node.value, wiki),
+			editorEscapedWiki: (node) => wikiTokenSource(node.value, { ...wiki, escaped: true }),
+		} };
+}
 
 function restoreBomOffsets(root) {
 	// Micromark discards a leading BOM before counting offsets. The source ledger
@@ -56,6 +70,7 @@ function parseSource(source) {
 	if (typeof source !== "string") throw new TypeError("Source must be a string");
 	const root = parser.parse(source);
 	if (source.startsWith("\uFEFF")) restoreBomOffsets(root);
+	restoreWikiReferences(root, source);
 	const yamlNodes = root.children.filter((node) => node.type === "yaml");
 	if (yamlNodes.length !== 1 || root.children[0] !== yamlNodes[0]) {
 		throw new Error("MDX document needs one leading YAML frontmatter block");
@@ -93,7 +108,7 @@ function withVerbatimProtected(node, ledger) {
 function markdownFragment(original, { first = true, last = true } = {}, ledger) {
 	const node = ledger ? withVerbatimProtected(original, ledger) : original;
 	if (!PHRASING_TYPES.has(node.type)) {
-		const result = toMarkdown(node, markdownOptions);
+		const result = toMarkdown(node, markdownOptions(ledger));
 		return result.endsWith("\n") ? result.slice(0, -1) : result;
 	}
 	// MDX and GFM escapes such as \{, \< and \~ apply only inside a paragraph.
@@ -101,7 +116,7 @@ function markdownFragment(original, { first = true, last = true } = {}, ledger) 
 	// mid-paragraph does not gain the escapes a paragraph edge needs.
 	const guard = () => ({ type: "text", value: "x" });
 	const children = [...(first ? [] : [guard()]), node, ...(last ? [] : [guard()])];
-	let result = toMarkdown({ type: "paragraph", children }, markdownOptions).replace(/\n$/u, "");
+	let result = toMarkdown({ type: "paragraph", children }, markdownOptions(ledger)).replace(/\n$/u, "");
 	// A guard beside punctuation in emphasis may serialize as a character
 	// reference. Remove the complete spelling rather than a single character.
 	if (!first) result = result.replace(/^(?:x|&#(?:x0*78|0*120);)/iu, "");
@@ -300,7 +315,7 @@ function renderBody(document, body) {
 		const entry = ledger.nodes.get(identityOf(node));
 		if (!entry) {
 			if (node.type === "editorWikiLink" || node.type === "editorEscapedWiki") {
-				return wikiTokenSource(node.value, { escaped: node.type === "editorEscapedWiki" });
+				return wikiTokenSource(node.value, { ...wikiOptionsFor(ledger), escaped: node.type === "editorEscapedWiki" });
 			}
 			if (isNewFootnoteNode(node)) {
 				// The editor's own footnote shell; its prose renders like any new phrasing.

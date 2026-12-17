@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -25,6 +26,7 @@ test.describe("wiki links, footnotes and patterns", () => {
 		sharedA: `shared-a-${id}`,
 		sharedB: `shared-b-${id}`,
 		sharedC: `shared-c-${id}`,
+		reference: `wiki-reference-${id}`,
 	};
 	const shared = `Shared Fixture Title ${id}`;
 	const published = (title, extra = "") => `---\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(`${title} description`)}\nstartDate: 2026-09-25\nupdated: 2026-09-25\ntype: note\ngrowthStage: budding\n${extra}---\n\nBody.\n`;
@@ -45,6 +47,7 @@ test.describe("wiki links, footnotes and patterns", () => {
 		await fixture.write(notePath(docs.sharedA), published(shared));
 		await fixture.write(notePath(docs.sharedB), published(shared, `aliases: [${JSON.stringify(`${shared} talk`)}]\n`));
 		await fixture.write(notePath(docs.sharedC), published(shared));
+		await fixture.write(notePath(docs.reference), `${frontmatter("Wiki reference test")}Authored [[Command K Bars]] link.\n\nPicker paragraph here.\n\n[Command K Bars]: https://example.com\n`);
 		server = await startFixtureServer(fixture.root, { timeout: 150_000 });
 	});
 
@@ -160,6 +163,23 @@ test.describe("wiki links, footnotes and patterns", () => {
 		await save(page);
 		await expect.poll(() => read(notePath(docs.pick)))
 			.toContain("Another paragraph [[The Dark Forest and the Cozy Web]].\n");
+	});
+
+	test("a wiki link stays one beside a reference definition with its label", async ({ page }) => {
+		await openEditor(page, `notes:${docs.reference}`);
+		await expect(paragraph(page, "Authored").locator(".editor-wiki-link")).toHaveText("[[Command K Bars]]");
+		await select(page, "Picker paragraph");
+		await page.keyboard.type(" [[command k");
+		const picker = page.getByTestId("wiki-link-picker");
+		await expect(picker.getByRole("option").first()).toContainText("Command K Bars");
+		await page.keyboard.press("Enter");
+		await save(page);
+		// The new token is spelled so the definition does not claim it; the definition stays.
+		await expect.poll(() => read(notePath(docs.reference))).toContain("Picker paragraph [[&#67;ommand K Bars]] here.\n");
+		const saved = await read(notePath(docs.reference));
+		assert.ok(saved.includes("Authored [[Command K Bars]] link.\n") && saved.endsWith("[Command K Bars]: https://example.com\n"), saved);
+		await page.reload();
+		await expect(page.locator(".editor-body .editor-wiki-link")).toHaveText(["[[Command K Bars]]", "[[Command K Bars]]"]);
 	});
 
 	test("clicking a wiki link previews, retargets, switches alias and unlinks it", async ({ page }) => {
