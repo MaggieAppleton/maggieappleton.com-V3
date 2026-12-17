@@ -222,3 +222,39 @@ test("block list items with the dash on its own line are removed whole and copie
   const added = patch(split, { topics: ["Design", "Writing", "New"] });
   assert.deepEqual(createSourceDocument(added).metadata.topics, ["Design", "Writing", "New"]);
 });
+
+test("a topic appended just above draft: true survives turning draft off in the same save", () => {
+  const source = ["---", 'title: "T"', "topics:", "  - Alpha", "draft: true", "---", "", "Body.", ""].join("\n");
+  const expected = ["---", 'title: "T"', "topics:", "  - Alpha", '  - "New"', "---", "", "Body.", ""].join("\n");
+  // Either key order, and whichever way an applier sorts patches that start at one offset.
+  assert.equal(patch(source, { topics: ["Alpha", "New"], draft: null }), expected);
+  assert.equal(patch(source, { draft: null, topics: ["Alpha", "New"] }), expected);
+  const flow = ["---", 'title: "T"', "topics: [Alpha, # keep", "  Beta # b", "]", "draft: true", "---", ""].join("\n");
+  assert.equal(patch(flow, { topics: ["Alpha", "Beta", "G"], draft: null }),
+    ["---", 'title: "T"', "topics: [Alpha, # keep", "  Beta, # b", '  "G",', "]", "---", ""].join("\n"));
+  const document = createSourceDocument(source);
+  const patches = frontmatterPatches(document.frontmatter, { topics: ["Alpha", "New"], draft: null });
+  const starts = patches.map((each) => each.start);
+  assert.equal(new Set(starts).size, starts.length, "no two patches share a start offset");
+});
+
+test("a block item whose dash carries a comment is removed whole and copied with its dash", () => {
+  const source = ["---", 'title: "T"', "topics:", "  - # why this topic", "    Alpha", "  - Beta", "---", ""].join("\n");
+  assert.equal(patch(source, { topics: ["Beta"] }), ["---", 'title: "T"', "topics:", "  - Beta", "---", ""].join("\n"));
+  const first = ["---", 'title: "T"', "topics:", "  - # why this topic", "    Alpha", "---", ""].join("\n");
+  assert.equal(patch(first, { topics: ["Alpha", "New"] }),
+    ["---", 'title: "T"', "topics:", "  - # why this topic", "    Alpha", '  - "New"', "---", ""].join("\n"));
+  const between = ["---", 'title: "T"', "topics:", "  -", "    # note", "    Alpha", "  - Beta", "---", ""].join("\n");
+  assert.equal(patch(between, { topics: ["Beta"] }), ["---", 'title: "T"', "topics:", "  - Beta", "---", ""].join("\n"));
+});
+
+test("a multiline flow list with [ and ] beside its items keeps retained items' comments", () => {
+  const source = ["---", 'title: "T"', "topics: [Alpha, # keep me", "  Beta]", "---", ""].join("\n");
+  assert.equal(patch(source, { topics: ["Alpha", "Beta", "Gamma"] }),
+    ["---", 'title: "T"', "topics: [Alpha, # keep me", "  Beta,", '  "Gamma"]', "---", ""].join("\n"));
+  assert.equal(patch(source, { topics: ["Alpha", "Gamma"] }),
+    ["---", 'title: "T"', "topics: [Alpha, # keep me", '  "Gamma",', "  ]", "---", ""].join("\n"));
+  assert.equal(patch(source, { topics: ["Beta"] }), ["---", 'title: "T"', "topics: [", "  Beta]", "---", ""].join("\n"));
+  assert.deepEqual(createSourceDocument(patch(source, { topics: ["Alpha", "Gamma"] })).frontmatter.metadata.topics,
+    ["Alpha", "Gamma"]);
+});

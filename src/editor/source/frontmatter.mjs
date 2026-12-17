@@ -130,11 +130,26 @@ function listPlan(node, value) {
 	return { items, kept, added: value.slice(kept.length) };
 }
 
-/** Where a block list item begins: its dash, which may sit on the line above the value. */
+/**
+ * Where a block list item begins: its dash, which may sit on a line above the
+ * value, alone or with a comment (`- # note`), with blank or comment lines between.
+ */
 function blockItemStart(text, item) {
-	let index = item.range[0] - 1;
-	while (index >= 0 && /\s/u.test(text[index])) index--;
-	return text[index] === "-" ? index : item.range[0];
+	let lineStart = text.lastIndexOf("\n", item.range[0] - 1) + 1;
+	const before = text.slice(lineStart, item.range[0]);
+	const inline = /-\s+$/u.exec(before);
+	if (inline) return lineStart + inline.index;
+	if (before.trim()) return item.range[0];
+	while (lineStart > 0) {
+		const previousStart = text.lastIndexOf("\n", lineStart - 2) + 1;
+		const line = text.slice(previousStart, lineStart - 1).replace(/\r$/u, "");
+		const dash = /^(\s*)-(?:\s+#.*)?\s*$/u.exec(line);
+		if (dash) return previousStart + dash[1].length;
+		// Blank lines and comment lines may sit between a lone dash and its value.
+		if (line.trim() && !line.trim().startsWith("#")) break;
+		lineStart = previousStart;
+	}
+	return item.range[0];
 }
 
 /**
@@ -184,34 +199,62 @@ function patchMultilineFlowList(text, offset, node, value) {
 	const plan = listPlan(node, value);
 	if (!plan || plan.items.length === 0) return null;
 	const { items, kept, added } = plan;
-	// Each item must have its line to itself: only a comma or a comment beside it.
-	const ownLine = (item) => {
+	const open = node.range[0];
+	const close = node.range[1] - 1;
+	if (text[open] !== "[" || text[close] !== "]") return null;
+	// Each item must have its line to itself: only a comma or a comment beside it,
+	// or the list's own `[` before the first item and `]` after the last.
+	const layout = items.map((item, index) => {
 		const lineStart = text.lastIndexOf("\n", item.range[0] - 1) + 1;
-		const newline = text.indexOf("\n", item.range[1]);
-		const after = text.slice(item.range[1], newline < 0 ? text.length : newline);
-		return !text.slice(lineStart, item.range[0]).trim() && /^\s*,?\s*(?:#.*)?$/u.test(after);
-	};
-	if (!items.every(ownLine)) return null;
+		const newlineAt = text.indexOf("\n", item.range[1]);
+		const lineEnd = newlineAt < 0 ? text.length : newlineAt;
+		const after = text.slice(item.range[1], lineEnd);
+		const ownStart = !text.slice(lineStart, item.range[0]).trim();
+		const afterOpen = index === 0 && open >= lineStart && !text.slice(open + 1, item.range[0]).trim();
+		const ownEnd = /^\s*,?\s*(?:#.*)?$/u.test(after);
+		const beforeClose = index === items.length - 1 && close < lineEnd
+			&& /^\s*,?\s*$/u.test(text.slice(item.range[1], close));
+		return { item, lineStart, lineEnd, ownStart, afterOpen, ownEnd, beforeClose,
+			ok: (ownStart || afterOpen) && (ownEnd || beforeClose) && !(afterOpen && beforeClose) };
+	});
+	if (!layout.every((entry) => entry.ok)) return null;
 	const newline = newlineOf(text);
+	const indented = layout.find((entry) => entry.ownStart);
+	const indent = indented ? text.slice(indented.lineStart, indented.item.range[0]) : "  ";
 	const patches = [];
-	for (const item of items) {
+	for (const entry of layout) {
+		const { item } = entry;
 		if (kept.includes(item.value)) continue;
-		const [start, end] = lineBounds(text, item.range[0], item.range[1]);
-		patches.push({ start: offset + start, end: offset + end, text: "" });
+		if (entry.beforeClose) {
+			// Keep the `]` (and whatever follows it) on this line.
+			patches.push({ start: offset + item.range[0], end: offset + close, text: "" });
+		} else if (entry.afterOpen) {
+			// Keep the `[` and the key before it; drop the item, its comma and its comment.
+			const lineEnd = text[entry.lineEnd - 1] === "\r" ? entry.lineEnd - 1 : entry.lineEnd;
+			patches.push({ start: offset + item.range[0], end: offset + lineEnd, text: "" });
+		} else {
+			const [start, end] = lineBounds(text, item.range[0], item.range[1]);
+			patches.push({ start: offset + start, end: offset + end, text: "" });
+		}
 	}
 	if (added.length) {
-		const lineStart = text.lastIndexOf("\n", items[0].range[0] - 1) + 1;
-		const indent = text.slice(lineStart, items[0].range[0]);
 		// New items follow the last item that stays; with none left, rewrite the list.
-		const last = items.filter((item) => kept.includes(item.value)).at(-1);
+		const last = layout.filter((entry) => kept.includes(entry.item.value)).at(-1);
 		if (!last) return null;
-		// The last authored item needs a comma before new items follow it (a trailing comma is valid YAML).
-		if (!/^\s*,/u.test(text.slice(last.range[1]))) {
-			patches.push({ start: offset + last.range[1], end: offset + last.range[1], text: "," });
+		const quoted = added.map((name) => JSON.stringify(name));
+		if (last.beforeClose) {
+			// `Beta]` becomes `Beta,` + new lines, with the `]` after the last new item.
+			const at = offset + last.item.range[1];
+			patches.push({ start: at, end: at, text: quoted.map((name) => `,${newline}${indent}${name}`).join("") });
+		} else {
+			// The last authored item needs a comma before new items follow it (a trailing comma is valid YAML).
+			if (!/^\s*,/u.test(text.slice(last.item.range[1]))) {
+				patches.push({ start: offset + last.item.range[1], end: offset + last.item.range[1], text: "," });
+			}
+			const [, lineEnd] = lineBounds(text, last.item.range[0], last.item.range[1]);
+			patches.push({ start: offset + lineEnd, end: offset + lineEnd,
+				text: `${quoted.map((name) => `${indent}${name},`).join(newline)}${newline}` });
 		}
-		const [, lineEnd] = lineBounds(text, last.range[0], last.range[1]);
-		patches.push({ start: offset + lineEnd, end: offset + lineEnd,
-			text: `${added.map((name) => `${indent}${JSON.stringify(name)},`).join(newline)}${newline}` });
 	}
 	return patches;
 }
@@ -313,17 +356,27 @@ export function frontmatterPatches(frontmatter, metadataPatch = {}, { allowBlank
 }
 
 /**
- * Patch appliers work from the end backwards, so two insertions at one offset
- * would land in reverse. Join them in the order made: a topic appended to a
- * list that ends the block comes before new fields added at the fence.
+ * Patch appliers work from the end backwards, so two patches starting at one
+ * offset would land in either order. Join them in the order made, so any applier
+ * gets the same result: a topic appended to a list that ends the block comes
+ * before new fields added at the fence, and a topic appended just above a line
+ * removed in the same save (`draft: true`) is inserted, not swallowed.
  */
 function coalesceInsertions(patches) {
 	const merged = [];
 	for (const patch of patches) {
-		const same = patch.start === patch.end
-			&& merged.find((other) => other.start === other.end && other.start === patch.start);
-		if (same) same.text += patch.text;
-		else merged.push({ ...patch });
+		const same = merged.find((other) => other.start === patch.start
+			&& (other.start === other.end || patch.start === patch.end));
+		if (!same) {
+			merged.push({ ...patch });
+		} else if (patch.start === patch.end) {
+			// An insertion lands before a removal or replacement starting at the same offset.
+			if (same.start === same.end) same.text += patch.text;
+			else same.text = patch.text + same.text;
+		} else {
+			same.end = patch.end;
+			same.text += patch.text;
+		}
 	}
 	return merged;
 }
