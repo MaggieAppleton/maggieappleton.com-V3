@@ -341,9 +341,17 @@ test.describe("wiki links, footnotes and patterns", () => {
 
 		// A title with Markdown and MDX punctuation saves as a link that parses back.
 		await select(page, "Punctuation paragraph");
-		await page.keyboard.type(" [[starred curly");
+		await page.keyboard.type(" [[starred curl");
 		await expect(picker.getByRole("option").first()).toContainText("A *Starred* {Curly} & Note");
+		// Enter straight after a keystroke, before the picker's frame refresh has
+		// seen it: hold frames so the last letter is typed but not yet in the picker.
+		await page.evaluate(() => {
+			window.__heldFrames = { raf: window.requestAnimationFrame };
+			window.requestAnimationFrame = () => 0;
+		});
+		await page.keyboard.type("y");
 		await page.keyboard.press("Enter");
+		await page.evaluate(() => { window.requestAnimationFrame = window.__heldFrames.raf; });
 		await expect(page.locator(".editor-body .editor-wiki-link")).toHaveText("[[A *Starred* {Curly} & Note]]");
 
 		// Of three pages sharing a title, the picker offers only those a name reaches.

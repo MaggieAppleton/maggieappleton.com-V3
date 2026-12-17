@@ -188,7 +188,13 @@ function WikiPicker() {
 		const current = state.current.opener;
 		if (!current) return;
 		// The name that the site resolves to this page, which may be an alias.
-		editor.update(() => { $insertWikiLink(current, entry.linkText); }, { discrete: true });
+		// The picker's opener refreshes on the next frame, so a key typed just
+		// before Enter may not be in it yet. Read the `[[query` at the caret now,
+		// or that last letter would be left behind after the link.
+		editor.update(() => {
+			const live = $openerAtCaret();
+			$insertWikiLink(live?.signature === current.signature ? live : current, entry.linkText);
+		}, { discrete: true });
 		setOpener(null);
 		editor.focus();
 	}, [editor]);
