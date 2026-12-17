@@ -210,18 +210,31 @@ function importLinePattern(specifier, flags = "mu") {
 
 const esmNodes = (document) => document.body.children.filter((node) => node.type === "mdxjsEsm" && node.position);
 
+/** Every name a binding pattern declares: `x`, `{ a, b: c }`, `[d, ...e]`, `{ f = 1 }`, nested. */
+function patternNames(pattern) {
+	switch (pattern?.type) {
+		case "Identifier": return [pattern.name];
+		case "ObjectPattern":
+			return pattern.properties.flatMap((item) => patternNames(item.type === "RestElement" ? item : item.value));
+		case "ArrayPattern": return pattern.elements.flatMap(patternNames);
+		case "AssignmentPattern": return patternNames(pattern.left);
+		case "RestElement": return patternNames(pattern.argument);
+		default: return [];
+	}
+}
+
 function declaredNames(statement) {
 	const node = statement.type.startsWith("Export") && statement.declaration ? statement.declaration : statement;
 	if (node.type === "ImportDeclaration") return node.specifiers.map((item) => item.local.name);
-	if (node.type === "VariableDeclaration") {
-		return node.declarations.flatMap((item) => item.id?.type === "Identifier" ? [item.id.name] : []);
-	}
+	if (node.type === "VariableDeclaration") return node.declarations.flatMap((item) => patternNames(item.id));
 	return node.id?.name ? [node.id.name] : [];
 }
 
 /**
  * Whether the document's ESM declares AcademicReference, read from the parsed
- * declarations so comments and formatting don't hide it. With a specifier,
+ * declarations so comments and formatting don't hide it. Any binding of the
+ * name counts (an import, a destructured const, a function), so the editor
+ * never adds a second declaration beside one the author wrote. With a specifier,
  * only a default import from exactly that path counts.
  */
 export function hasAcademicImport(document, specifier = null) {

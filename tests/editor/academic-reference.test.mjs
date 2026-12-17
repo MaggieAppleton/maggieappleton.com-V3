@@ -385,6 +385,48 @@ test("an existing import is found from the parsed declarations, comments and all
 		"../../components/mdx/AcademicReference.astro"), false, "only the AcademicReference binding counts");
 });
 
+test("a destructured or declared AcademicReference binding is never declared a second time", () => {
+	const addCitation = (source) => {
+		const document = createSourceDocument(source);
+		const body = structuredClone(document.body);
+		body.children.at(-1).children.push({ type: "text", value: " " }, newCitation());
+		return serializeSourceDocument(document, { body, academicImportSpecifier: academicImportSpecifier("notes/a.mdx") });
+	};
+	const registry = 'import registry from "../../components/mdx/registry.js";';
+	for (const declaration of [
+		"export const { AcademicReference } = registry;",
+		"export const { AcademicReference } = registry;",
+		"export const { Card: AcademicReference } = registry;",
+		"export const { AcademicReference = registry.Fallback } = registry;",
+		"export const { nested: { deeper: [AcademicReference] } } = registry;",
+		"export const [AcademicReference] = registry.list;",
+		"export const [, AcademicReference = registry.Fallback] = registry.list;",
+		"export const { Spacer, ...AcademicReference } = registry;",
+		"export const [first, ...AcademicReference] = registry.list;",
+		"export let Other = 1, { AcademicReference } = registry;",
+		"export function AcademicReference() { return null; }",
+		"export class AcademicReference {}",
+	]) {
+		const source = `${frontmatter}\n${registry}\n${declaration}\n\nPlain prose.\n`;
+		assert.equal(hasAcademicImport(createSourceDocument(source)), true, declaration);
+		const result = addCitation(source);
+		assert.equal(result, source.replace("Plain prose.", `Plain prose. ${leeSource}`), declaration);
+		createSourceDocument(result);
+	}
+	// A key or default value named AcademicReference binds nothing by that name, so the import is still added.
+	for (const declaration of [
+		"export const { AcademicReference: Card } = registry;",
+		"export const { Card = AcademicReference } = registry;",
+	]) {
+		const source = `${frontmatter}\n${registry}\n${declaration}\n\nPlain prose.\n`;
+		assert.equal(hasAcademicImport(createSourceDocument(source)), false, declaration);
+		const result = addCitation(source);
+		assert.equal(result, source.replace(`${declaration}\n`, `${declaration}\n${IMPORT}\n`)
+			.replace("Plain prose.", `Plain prose. ${leeSource}`), declaration);
+		createSourceDocument(result);
+	}
+});
+
 test("an unused authored import can't be dropped from a document that never cited", async () => {
 	const unused = `${frontmatter}\n${IMPORT}\n\nPlain prose.\n`;
 	await assert.rejects(assertPermittedSourceChange({ originalSource: unused,
