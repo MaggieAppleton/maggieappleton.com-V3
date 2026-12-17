@@ -427,13 +427,13 @@
 #local-writing-editor .local-selection-menu-caret .local-selection-word-finder { display: none; }
 #local-writing-editor .local-selection-menu .local-link-button-group {
 	display: grid;
-	grid-template-columns: repeat(8, minmax(0, 1fr));
+	grid-template-columns: repeat(9, minmax(0, 1fr));
 	width: 100%;
 	border: 0;
 	background: transparent;
 }
 #local-writing-editor .local-selection-menu:has(.wa-word-finder-trigger) .local-link-button-group {
-	grid-template-columns: repeat(8, minmax(0, 1fr)) minmax(110px, 140px);
+	grid-template-columns: repeat(9, minmax(0, 1fr)) minmax(110px, 140px);
 }
 #local-writing-editor .local-selection-menu-caret .local-link-button-group { grid-template-columns: 34px; }
 #local-writing-editor .local-selection-menu .local-link-button {
