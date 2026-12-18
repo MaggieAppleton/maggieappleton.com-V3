@@ -274,7 +274,9 @@ export async function startFixturePreview(projectRoot, build, { timeout } = {}) 
   const logDirectory = fixturePath(projectRoot, ".local-writing-editor");
   const logPath = join(logDirectory, "fixture-production-preview.log");
   await mkdir(logDirectory, { recursive: true });
-  const child = spawn(process.execPath, [await astroCliPath(projectRoot), "preview", "--host", "127.0.0.1", "--port", String(port)], {
+  // --ignore-lock, as for the dev fixture: under a detected agent session `astro
+  // preview` otherwise backgrounds itself and exits 0 before it is ready.
+  const child = spawn(process.execPath, [await astroCliPath(projectRoot), "preview", "--ignore-lock", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: projectRoot,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
