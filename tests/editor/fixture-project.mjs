@@ -327,7 +327,10 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
   const marker = randomUUID();
   // Busy Macs can serve the static marker before the first editor compilation
   // is ready. Opt in to a bounded browser warmup before functional assertions.
-  const coldStartMs = Number(process.env.EDITOR_FIXTURE_COLD_START_MS || 0);
+  const coldStartBudget = process.env.EDITOR_FIXTURE_COLD_START_MS;
+  const coldStartMs = coldStartBudget === undefined ? 0 : Number(coldStartBudget);
+  assert.ok(coldStartBudget === undefined || (Number.isFinite(coldStartMs) && coldStartMs > 0),
+    "EDITOR_FIXTURE_COLD_START_MS must be a finite positive number");
   const warmSlug = `editor-readiness-${randomUUID()}`;
   if (coldStartMs > 0) {
     const path = `src/content/notes/${warmSlug}.mdx`;
@@ -354,19 +357,25 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
     await waitForReady(origin, markerPath, marker, child, timeout);
     if (coldStartMs > 0) {
       const { chromium } = await import("@playwright/test");
-      const browser = await chromium.launch({ headless: true });
+      const deadline = Date.now() + coldStartMs;
+      const remaining = () => {
+        const ms = deadline - Date.now();
+        assert.ok(ms > 0, `Fixture editor cold start exceeded ${coldStartMs} ms`);
+        return ms;
+      };
+      const browser = await chromium.launch({ headless: true, timeout: Math.min(30_000, remaining()) });
       try {
         const page = await browser.newPage();
         await page.routeWebSocket("**", (socket) => socket.close());
-        const deadline = Date.now() + coldStartMs;
         while (true) {
           try {
-            await page.goto(`${origin}/_editor?documentId=notes:${warmSlug}`, { waitUntil: "domcontentloaded", timeout: Math.min(30_000, coldStartMs) });
-            await page.getByRole("textbox", { name: "Article body" }).waitFor({ timeout: 10_000 });
+            await page.goto(`${origin}/_editor?documentId=notes:${warmSlug}`, { waitUntil: "domcontentloaded", timeout: Math.min(30_000, remaining()) });
+            await page.getByRole("textbox", { name: "Article body" }).waitFor({ timeout: Math.min(10_000, remaining()) });
+            remaining();
             break;
           } catch (error) {
             if (Date.now() >= deadline) throw error;
-            await delay(250);
+            await delay(Math.min(250, remaining()));
           }
         }
       } finally { await browser.close(); }

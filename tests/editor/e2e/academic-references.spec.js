@@ -115,16 +115,17 @@ test.describe("academic references", () => {
 		await expect(chip).toBeVisible();
 		await expect(chip.locator("svg")).toHaveCount(1);
 		// A single long word must stay inside the prose column, as on the site.
-		const label = chip.locator("span").first();
-		const originalLabel = await label.textContent();
-		await label.evaluate((element) => { element.textContent = "UnbrokenCitationLabel".repeat(12); });
 		const fits = await chip.evaluate((element) => {
-			const column = element.closest("p").getBoundingClientRect();
-			const box = element.getBoundingClientRect();
-			return box.left >= column.left - 1 && box.right <= column.right + 1;
+			const label = element.querySelector("span");
+			const original = label.textContent;
+			try {
+				label.textContent = "UnbrokenCitationLabel".repeat(12);
+				const column = element.closest("p").getBoundingClientRect();
+				const box = element.getBoundingClientRect();
+				return box.left >= column.left - 1 && box.right <= column.right + 1;
+			} finally { label.textContent = original; }
 		});
 		expect(fits, "long citation labels stay inside the prose column").toBe(true);
-		await label.evaluate((element, text) => { element.textContent = text; }, originalLabel);
 		const [color, crimson] = await chip.evaluate((element) => {
 			const probe = document.createElement("span");
 			probe.style.color = "var(--color-bright-crimson)";
