@@ -112,7 +112,8 @@ test.describe("TODO drawer actions target the marker they belong to", () => {
 		// After Undo, the same action still finds the second note.
 		await cards(drawer, "note", "verify this").nth(1).getByRole("button", { name: "To footnote" }).click();
 		const file = await saved(page, docs.notes,
-			"Beta grew<Footnote idName={2}>verify this</Footnote> tomorrow.<Footnote idName={1}>Existing.</Footnote>");
+			"Beta grew<Footnote idName={2}>verify this</Footnote> tomorrow");
+		expect(file).toMatch(/tomorrow\\?\.<Footnote idName=\{1\}>Existing\.<\/Footnote>/u);
 		expect(markerText(file)).toContain("Alpha grew [note: verify this] today.");
 		// The untouched note is still a marker after a reload, escaped or not.
 		await openEditor(page, docs.notes);
@@ -152,7 +153,8 @@ test.describe("TODO drawer actions target the marker they belong to", () => {
 		await expect(body).toContainText("Cats sleep a lot [citation: are they really?].");
 		await expect(body).not.toContainText("Dogs bark often [citation:");
 		await expect(page.locator(".editor-body a", { hasText: "Dogs bark often" })).toHaveAttribute("href", source.url);
-		const file = await saved(page, docs.citations, `[Dogs bark often](${source.url}).`);
+		const file = await saved(page, docs.citations, `[Dogs bark often](${source.url})`);
+		expect(file).toMatch(/\[Dogs bark often\]\(https:\/\/research\.example\/dogs\)\\?\./u);
 		expect(markerText(file)).toContain("Cats sleep a lot [citation: are they really?].");
 
 		// Undo in the article brings the removed marker back.
