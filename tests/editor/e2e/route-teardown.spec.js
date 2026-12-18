@@ -54,9 +54,28 @@ test.describe.serial("tearing down the editor route", () => {
 		await expect(body(page)).toBeVisible({ timeout: 30_000 });
 		await expect(body(page).locator("p").first()).toBeVisible();
 	}
+	// The caret goes after the last paragraph's text through the DOM selection, not
+	// ControlOrMeta+End, which macOS Chromium doesn't treat as "end of document".
 	async function typeAtEnd(page, text) {
 		await body(page).click();
-		await page.keyboard.press("ControlOrMeta+End");
+		await page.evaluate(() => {
+			const paragraphs = document.querySelectorAll(".editor-body p");
+			const last = paragraphs[paragraphs.length - 1];
+			const walker = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+			let node = null;
+			while (walker.nextNode()) node = walker.currentNode;
+			const range = document.createRange();
+			range.setStart(node, node.textContent.length);
+			range.collapse(true);
+			const selection = window.getSelection();
+			selection.removeAllRanges();
+			selection.addRange(range);
+			document.dispatchEvent(new Event("selectionchange"));
+		});
+		await expect.poll(() => page.evaluate(() => {
+			const selection = window.getSelection();
+			return selection.anchorNode?.textContent?.length === selection.anchorOffset;
+		})).toBe(true);
 		await page.keyboard.insertText(text);
 	}
 	// Runs after every other pagehide listener, so it sees what the teardown left behind.
