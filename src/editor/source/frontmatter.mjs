@@ -189,10 +189,12 @@ function patchBlockList(text, offset, pair, node, value) {
 }
 
 /**
- * A flow list written one item per line (`[` and `]` on their own lines or
- * beside the first and last items) is edited line by line too, so comments on
- * retained items and between them survive. Returns null for one-line lists,
- * which are simply rewritten.
+ * A flow list written over several lines is edited in place, item by item, so
+ * whatever sits between items (commas, line breaks, comment lines and a comment
+ * beside an item) stays with the item it follows. A removed item takes its own
+ * comma and same-line comment with it; comment lines after it stay. New topics
+ * follow the last item that stays, after its comment if it has one. Returns
+ * null for one-line lists, which are simply rewritten.
  */
 function patchMultilineFlowList(text, offset, node, value) {
 	if (!text.slice(node.range[0], node.range[1]).includes("\n")) return null;
@@ -202,61 +204,54 @@ function patchMultilineFlowList(text, offset, node, value) {
 	const open = node.range[0];
 	const close = node.range[1] - 1;
 	if (text[open] !== "[" || text[close] !== "]") return null;
-	// Each item must have its line to itself: only a comma or a comment beside it,
-	// or the list's own `[` before the first item and `]` after the last.
-	const layout = items.map((item, index) => {
-		const lineStart = text.lastIndexOf("\n", item.range[0] - 1) + 1;
-		const newlineAt = text.indexOf("\n", item.range[1]);
-		const lineEnd = newlineAt < 0 ? text.length : newlineAt;
-		const after = text.slice(item.range[1], lineEnd);
-		const ownStart = !text.slice(lineStart, item.range[0]).trim();
-		const afterOpen = index === 0 && open >= lineStart && !text.slice(open + 1, item.range[0]).trim();
-		const ownEnd = /^\s*,?\s*(?:#.*)?$/u.test(after);
-		const beforeClose = index === items.length - 1 && close < lineEnd
-			&& /^\s*,?\s*$/u.test(text.slice(item.range[1], close));
-		return { item, lineStart, lineEnd, ownStart, afterOpen, ownEnd, beforeClose,
-			ok: (ownStart || afterOpen) && (ownEnd || beforeClose) && !(afterOpen && beforeClose) };
-	});
-	if (!layout.every((entry) => entry.ok)) return null;
+	// New items need a kept one to follow; with none left, rewrite the list.
+	const lastKept = items.findLastIndex((item) => kept.includes(item.value));
+	if (lastKept < 0 && added.length) return null;
 	const newline = newlineOf(text);
-	const indented = layout.find((entry) => entry.ownStart);
-	const indent = indented ? text.slice(indented.lineStart, indented.item.range[0]) : "  ";
-	const patches = [];
-	for (const entry of layout) {
-		const { item } = entry;
-		if (kept.includes(item.value)) continue;
-		if (entry.beforeClose) {
-			// Keep the `]` (and whatever follows it) on this line.
-			patches.push({ start: offset + item.range[0], end: offset + close, text: "" });
-		} else if (entry.afterOpen) {
-			// Keep the `[` and the key before it; drop the item, its comma and its comment.
-			const lineEnd = text[entry.lineEnd - 1] === "\r" ? entry.lineEnd - 1 : entry.lineEnd;
-			patches.push({ start: offset + item.range[0], end: offset + lineEnd, text: "" });
-		} else {
-			const [start, end] = lineBounds(text, item.range[0], item.range[1]);
-			patches.push({ start: offset + start, end: offset + end, text: "" });
+	// The indent of an item that starts its own line, or null for one beside others.
+	const lineIndent = (item) => {
+		const lineStart = text.lastIndexOf("\n", item.range[0] - 1) + 1;
+		const before = text.slice(lineStart, item.range[0]);
+		return before.trim() ? null : before;
+	};
+	const indent = items.map(lineIndent).find((each) => each !== null) ?? "  ";
+	const trimEnd = (out) => out.replace(/[ \t]+$/u, "");
+	let out = text.slice(open + 1, items[0].range[0]);
+	items.forEach((item, index) => {
+		const after = text.slice(item.range[1], index + 1 < items.length ? items[index + 1].range[0] : close);
+		if (!kept.includes(item.value)) {
+			// Drop the item, its comma and the comment beside it; keep later lines.
+			const lineBreak = after.indexOf("\n");
+			if (lineBreak < 0) return;
+			const breakStart = after[lineBreak - 1] === "\r" ? lineBreak - 1 : lineBreak;
+			out = trimEnd(out);
+			out += out.endsWith("\n") ? after.slice(lineBreak + 1) : after.slice(breakStart);
+			return;
 		}
-	}
-	if (added.length) {
-		// New items follow the last item that stays; with none left, rewrite the list.
-		const last = layout.filter((entry) => kept.includes(entry.item.value)).at(-1);
-		if (!last) return null;
+		out += text.slice(item.range[0], item.range[1]);
+		const hasComma = /^\s*,/u.test(after);
+		const followed = index < lastKept || added.length > 0;
+		const separator = followed && !hasComma ? `,${after}` : after;
+		if (index !== lastKept || added.length === 0) { out += separator; return; }
 		const quoted = added.map((name) => JSON.stringify(name));
-		if (last.beforeClose) {
-			// `Beta]` becomes `Beta,` + new lines, with the `]` after the last new item.
-			const at = offset + last.item.range[1];
-			patches.push({ start: at, end: at, text: quoted.map((name) => `,${newline}${indent}${name}`).join("") });
-		} else {
-			// The last authored item needs a comma before new items follow it (a trailing comma is valid YAML).
-			if (!/^\s*,/u.test(text.slice(last.item.range[1]))) {
-				patches.push({ start: offset + last.item.range[1], end: offset + last.item.range[1], text: "," });
+		const lineBreak = separator.indexOf("\n");
+		if (lineBreak < 0) {
+			const tail = separator.replace(/^\s*,/u, "");
+			// `  Gamma]` on its own line: new items take lines of their own before the bracket.
+			if (lineIndent(item) !== null) {
+				out += quoted.map((name) => `,${newline}${indent}${name}`).join("") + tail;
+			} else {
+				// `Beta, Gamma]`: new items join that line.
+				out += `${quoted.map((name) => `, ${name}`).join("")}${tail}`;
 			}
-			const [, lineEnd] = lineBounds(text, last.item.range[0], last.item.range[1]);
-			patches.push({ start: offset + lineEnd, end: offset + lineEnd,
-				text: `${quoted.map((name) => `${indent}${name},`).join(newline)}${newline}` });
+			return;
 		}
-	}
-	return patches;
+		// After the kept item's own line (and its comment), one new item per line.
+		out += separator.slice(0, lineBreak + 1)
+			+ quoted.map((name) => `${indent}${name},${newline}`).join("")
+			+ separator.slice(lineBreak + 1);
+	});
+	return [{ start: offset + open + 1, end: offset + close, text: out }];
 }
 
 function lineBounds(text, start, end) {

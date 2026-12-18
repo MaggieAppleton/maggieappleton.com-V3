@@ -258,3 +258,43 @@ test("a multiline flow list with [ and ] beside its items keeps retained items' 
   assert.deepEqual(createSourceDocument(patch(source, { topics: ["Alpha", "Gamma"] })).frontmatter.metadata.topics,
     ["Alpha", "Gamma"]);
 });
+
+test("a multiline flow list with two items on one line keeps its inline comment when a topic is added", () => {
+  // Review 5c312604: appending Delta rewrote the list and dropped `# keep Beta`.
+  const source = ["---", 'title: "T"', "topics: [Alpha, Beta, # keep Beta", "  Gamma]", "draft: true", "---", ""].join("\n");
+  assert.equal(patch(source, { topics: ["Alpha", "Beta", "Gamma", "Delta"] }),
+    ["---", 'title: "T"', "topics: [Alpha, Beta, # keep Beta", "  Gamma,", '  "Delta"]', "draft: true", "---", ""].join("\n"));
+  assert.equal(patch(source, { topics: ["Alpha", "Gamma"] }),
+    ["---", 'title: "T"', "topics: [Alpha,", "  Gamma]", "draft: true", "---", ""].join("\n"));
+  assert.equal(patch(source, { topics: ["Beta", "Gamma", "Delta"], draft: null }),
+    ["---", 'title: "T"', "topics: [Beta, # keep Beta", "  Gamma,", '  "Delta"]', "---", ""].join("\n"));
+});
+
+test("multiline flow list edits stay valid YAML and keep kept items' comments in every layout", () => {
+  const layouts = [
+    "[Alpha, Beta, # keep Beta\n  Gamma]",
+    "[Alpha, # keep Alpha\n  Beta]",
+    "[\n  Alpha,\n  # a comment line\n  Beta, # keep Beta\n  Gamma\n]",
+    "[Alpha, Beta,\n  Gamma # keep Gamma\n]",
+  ];
+  const changes = [["Alpha", "Beta", "Gamma", "Delta"], ["Alpha", "Gamma"], ["Beta", "Gamma"], ["Alpha"], ["Gamma", "Delta"],
+    ["Alpha", "Delta"], ["Beta"], []];
+  for (const newline of ["\n", "\r\n"]) {
+    for (const layout of layouts) {
+      for (const change of changes) {
+        const source = `---\ntitle: "T"\ntopics: ${layout}\ndraft: true\n---\n\nBody.\n`.replaceAll("\n", newline);
+        const authored = createSourceDocument(source).frontmatter.metadata.topics;
+        const topics = change.filter((name) => authored.includes(name) || name === "Delta");
+        const next = patch(source, { topics, draft: null });
+        const label = `${JSON.stringify(layout)} -> ${JSON.stringify(topics)} (${JSON.stringify(newline)})`;
+        assert.deepEqual(createSourceDocument(next).frontmatter.metadata.topics, topics, label);
+        if (newline === "\r\n") assert.doesNotMatch(next, /[^\r]\n/u, label);
+        for (const name of topics) {
+          const comment = new RegExp(`# keep ${name}`, "u");
+          if (comment.test(layout)) assert.match(next, comment, label);
+        }
+        if (layout.includes("# a comment line")) assert.match(next, /# a comment line/u, label);
+      }
+    }
+  }
+});
