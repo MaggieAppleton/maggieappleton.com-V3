@@ -293,6 +293,11 @@ button.wa-link-target:focus-visible { outline: 2px solid var(--color-sea-blue); 
 .wa-citation-popover { display: grid; gap: var(--space-2xs); }
 .wa-check--citation .wa-citation-popover { margin-bottom: 4px; }
 .wa-check-popover.wa-check--citation { max-width: min(440px, calc(100vw - 24px)); }
+.wa-citation-marker { display: grid; gap: var(--space-3xs); padding-bottom: var(--space-2xs); border-bottom: 1px solid var(--color-tinted-cream, #ece6da); }
+.wa-citation-question { display: grid; gap: 2px; margin: 0; font-style: italic; }
+.wa-citation-question span { color: var(--color-gray-600); font-size: var(--font-size-2xs, 12px); font-style: normal; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+.wa-citation-marker-option { display: flex; align-items: center; gap: 6px; color: var(--color-gray-600); font-size: var(--font-size-2xs, 13px); cursor: pointer; }
+.wa-citation-marker-option input { margin: 0; accent-color: var(--color-sea-blue, #2c6e8f); }
 .wa-citation-claim { display: grid; gap: var(--space-3xs); padding-top: var(--space-2xs); }
 .wa-citation-claim:first-of-type { margin-top: 4px; padding-top: 0; }
 .wa-citation-claim-heading { position: relative; padding-right: calc(24px + var(--space-3xs)); }
@@ -334,8 +339,14 @@ button.wa-link-target:focus-visible { outline: 2px solid var(--color-sea-blue); 
 @media (prefers-reduced-motion: reduce) { .wa-citation-spinner { animation: none; } }
 .wa-citation-retry { flex: none; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-size: calc(var(--font-size-xs) - 1px); font-weight: 400; text-decoration: underline; cursor: pointer; }
 .wa-check--citation .wa-popover-apply { font-size: calc(var(--font-size-xs) - 1px); font-weight: 400; }
-.wa-citation-insert { border-color: var(--color-black); background: var(--color-black); color: var(--color-white); }
+.wa-citation-insert-group { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.wa-citation-insert, .wa-citation-academic { display: inline-flex; align-items: center; gap: 6px; }
+.wa-citation-academic svg { color: var(--color-bright-crimson); }
+.wa-citation-primary { border-color: var(--color-black); background: var(--color-black); color: var(--color-white); }
+.wa-citation-primary.wa-citation-academic svg { color: color-mix(in srgb, var(--color-bright-crimson) 45%, var(--color-white)); }
+.wa-citation-byline { margin: -2px 0 0; color: var(--color-gray-600); font-size: var(--font-size-2xs, 13px); font-weight: 400; }
+.wa-citation-academic-form { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--color-gray-100); }
 .wa-citation-action:hover, .wa-citation-find:hover { background: var(--color-cream); }
-.wa-citation-insert:hover { background: color-mix(in srgb, var(--color-black) 86%, var(--color-white)); }
+.wa-citation-action.wa-citation-primary:hover { background: color-mix(in srgb, var(--color-black) 86%, var(--color-white)); }
 .wa-citation-action:focus-visible, .wa-citation-find:focus-visible { outline: 2px solid var(--color-sea-blue); outline-offset: 2px; }
 .wa-citation-retry:focus-visible { outline: 2px solid var(--color-sea-blue); outline-offset: 2px; }

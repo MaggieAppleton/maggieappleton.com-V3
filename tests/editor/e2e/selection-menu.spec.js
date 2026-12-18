@@ -28,9 +28,12 @@ test.describe("article selection menu", () => {
 		finally { if (fixture) await fixture.cleanup(); }
 	});
 
+	// Content writes invalidate Astro's dev modules, and Vite answers with a
+	// full-reload over HMR that can land mid-test. HMR is unrelated to formatting.
+	const blockHotReload = (page) => page.routeWebSocket("**", (socket) => socket.close());
+
 	async function openEditor(page, index) {
-		// Content writes invalidate Astro's dev modules; HMR is unrelated to formatting.
-		await page.routeWebSocket("**", (socket) => socket.close());
+		await blockHotReload(page);
 		const destination = `${server.origin}/_editor?documentId=notes:${slugs[index - 1]}`;
 		await expect.poll(async () => {
 			try {
@@ -228,6 +231,7 @@ test.describe("article selection menu", () => {
 
 	test("excludes metadata and protected content, and reopens after dismissal", async ({ page }) => {
 		test.setTimeout(120_000);
+		await blockHotReload(page);
 		await page.goto(`${server.origin}/${slugs[3]}`, { waitUntil: "domcontentloaded" });
 		await page.evaluate(() => {
 			const node = document.querySelector("article p").firstChild;
@@ -274,7 +278,7 @@ test.describe("article selection menu", () => {
 		await expect(menu).toBeVisible();
 		await page.setViewportSize({ width: 180, height: 700 });
 		await expect(menu).toBeVisible();
-		const controlsReachable = await menu.evaluate((element) => {
+		await expect.poll(() => menu.evaluate((element) => {
 			const viewport = { width: window.innerWidth, height: window.innerHeight };
 			return [...element.querySelectorAll("button")].every((button) => {
 				const { left, right, top, bottom } = button.getBoundingClientRect();
@@ -283,8 +287,7 @@ test.describe("article selection menu", () => {
 				return left >= 0 && right <= viewport.width && top >= 0 && bottom <= viewport.height
 					&& button.contains(document.elementFromPoint(centerX, centerY));
 			});
-		});
-		expect(controlsReachable).toBe(true);
+		})).toBe(true);
 		await menu.getByRole("button", { name: "Heading 1" }).click();
 		await expect(page.locator(".editor-body > h1")).toHaveCount(1);
 	});

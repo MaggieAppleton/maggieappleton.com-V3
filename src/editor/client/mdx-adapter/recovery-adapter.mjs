@@ -3,7 +3,7 @@ import { createEditorAdapter } from "./editor-adapter.mjs";
 import { sourceForBrowserBackup } from "../backup-source.mjs";
 
 /** Rebuild source identities while reusing the original Astro-rendered nodes. */
-export function createRecoveryAdapter({ candidate, originalSource, originalRegistry }) {
+export function createRecoveryAdapter({ candidate, originalSource, originalRegistry, academicImport = null }) {
 	const source = sourceForBrowserBackup(candidate);
 	const savedKeys = candidate.renderedRegionKeys
 		?? mapRecoveryRegionKeys(originalSource, candidate.source);
@@ -31,5 +31,5 @@ export function createRecoveryAdapter({ candidate, originalSource, originalRegis
 			return [...target.childNodes];
 		},
 	};
-	return createEditorAdapter({ source, renderedRegistry: registry, renderedRegionKeys: keys });
+	return createEditorAdapter({ source, renderedRegistry: registry, renderedRegionKeys: keys, academicImport });
 }

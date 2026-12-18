@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { createSourceDocument } from "../source/document.mjs";
 import { EditorServiceError } from "./errors.mjs";
+import { academicImportSpecifier, contentPathOf } from "../source/academic-reference.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 
@@ -50,6 +51,8 @@ export function createFileStore({ index, fs = defaultFs, validateCandidate, onSa
 		return {
 			documentId, worktreeId, revision: current.revision, source: current.source,
 			...sourceMetadata(current.source), previewUrl: record.previewUrl,
+			// The exact import a first citation adds, relative to this file.
+			academicImport: academicImportSpecifier(contentPathOf(record.path)),
 		};
 	}
 

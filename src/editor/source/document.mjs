@@ -8,7 +8,15 @@ import { mdxToMarkdown } from "mdast-util-mdx";
 import { gfmToMarkdown } from "mdast-util-gfm";
 import { parseFrontmatter, frontmatterPatches } from "./frontmatter.mjs";
 import { openingTagEnd } from "./jsx-shell.mjs";
+import { FOOTNOTE_CLOSING, isNewFootnoteNode } from "./footnotes.mjs";
+import { definitionIdentifiers, restoreWikiReferences, wikiTokenSource } from "./wiki-token.mjs";
 import { preserveLiteralBlankLines, spliceDecodedText } from "./text-source.mjs";
+import {
+	isEditableAcademicReference,
+	serializeAcademicReference,
+	withAcademicImport,
+	withoutAcademicImport,
+} from "./academic-reference.mjs";
 import {
 	assertProtectedRegions,
 	createSourceLedger,
@@ -30,12 +38,26 @@ const parser = unified()
 	.use(remarkFrontmatter, ["yaml"])
 	.use(remarkGfm);
 
-const markdownOptions = { bullet: "-", extensions: [mdxToMarkdown(), gfmToMarkdown()],
-	handlers: {
-		text: (...args) => preserveLiteralBlankLines(defaultHandlers.text(...args)),
-		editorWikiLink: (node) => node.value,
-		editorEscapedWiki: (node) => `\\${node.value}`,
-	} };
+const wikiOptions = new WeakMap();
+
+/** Wiki tokens must not spell a label the document defines as a reference link. */
+function wikiOptionsFor(ledger) {
+	if (!ledger) return {};
+	if (!wikiOptions.has(ledger)) {
+		wikiOptions.set(ledger, { definitions: definitionIdentifiers(ledger.nodes.get(ledger.rootId).snapshot) });
+	}
+	return wikiOptions.get(ledger);
+}
+
+function markdownOptions(ledger) {
+	const wiki = wikiOptionsFor(ledger);
+	return { bullet: "-", extensions: [mdxToMarkdown(), gfmToMarkdown()],
+		handlers: {
+			text: (...args) => preserveLiteralBlankLines(defaultHandlers.text(...args)),
+			editorWikiLink: (node) => wikiTokenSource(node.value, wiki),
+			editorEscapedWiki: (node) => wikiTokenSource(node.value, { ...wiki, escaped: true }),
+		} };
+}
 
 function restoreBomOffsets(root) {
 	// Micromark discards a leading BOM before counting offsets. The source ledger
@@ -54,6 +76,7 @@ function parseSource(source) {
 	if (typeof source !== "string") throw new TypeError("Source must be a string");
 	const root = parser.parse(source);
 	if (source.startsWith("\uFEFF")) restoreBomOffsets(root);
+	restoreWikiReferences(root, source);
 	const yamlNodes = root.children.filter((node) => node.type === "yaml");
 	if (yamlNodes.length !== 1 || root.children[0] !== yamlNodes[0]) {
 		throw new Error("MDX document needs one leading YAML frontmatter block");
@@ -75,6 +98,11 @@ const PHRASING_TYPES = new Set(["text", "emphasis", "strong", "delete", "inlineC
 /** Protected nodes that already exist in the source keep their authored text, not a re-serialization. */
 function withVerbatimProtected(node, ledger) {
 	const entry = ledger.nodes.get(identityOf(node));
+	if (isEditableAcademicReference(node)) {
+		// mdast's own JSX serializer would respell untouched citations.
+		return { type: "html", value: entry && sameSemantic(node, entry.snapshot)
+			? ledger.source.slice(entry.start, entry.end) : serializeAcademicReference(node) };
+	}
 	if (entry?.protected && sameSemantic(node, entry.snapshot)) {
 		return { type: "html", value: ledger.source.slice(entry.start, entry.end) };
 	}
@@ -91,7 +119,7 @@ function withVerbatimProtected(node, ledger) {
 function markdownFragment(original, { first = true, last = true } = {}, ledger) {
 	const node = ledger ? withVerbatimProtected(original, ledger) : original;
 	if (!PHRASING_TYPES.has(node.type)) {
-		const result = toMarkdown(node, markdownOptions);
+		const result = toMarkdown(node, markdownOptions(ledger));
 		return result.endsWith("\n") ? result.slice(0, -1) : result;
 	}
 	// MDX and GFM escapes such as \{, \< and \~ apply only inside a paragraph.
@@ -99,7 +127,7 @@ function markdownFragment(original, { first = true, last = true } = {}, ledger) 
 	// mid-paragraph does not gain the escapes a paragraph edge needs.
 	const guard = () => ({ type: "text", value: "x" });
 	const children = [...(first ? [] : [guard()]), node, ...(last ? [] : [guard()])];
-	let result = toMarkdown({ type: "paragraph", children }, markdownOptions).replace(/\n$/u, "");
+	let result = toMarkdown({ type: "paragraph", children }, markdownOptions(ledger)).replace(/\n$/u, "");
 	// A guard beside punctuation in emphasis may serialize as a character
 	// reference. Remove the complete spelling rather than a single character.
 	if (!first) result = result.replace(/^(?:x|&#(?:x0*78|0*120);)/iu, "");
@@ -298,9 +326,17 @@ function renderBody(document, body) {
 		const entry = ledger.nodes.get(identityOf(node));
 		if (!entry) {
 			if (node.type === "editorWikiLink" || node.type === "editorEscapedWiki") {
-				if (!/^\[\[[^\[\]\n]+\]\]$/u.test(node.value)) throw new Error("Invalid wiki-link target");
-				return node.type === "editorEscapedWiki" ? `\\${node.value}` : node.value;
+				return wikiTokenSource(node.value, { ...wikiOptionsFor(ledger), escaped: node.type === "editorEscapedWiki" });
 			}
+			if (isNewFootnoteNode(node)) {
+				// The editor's own footnote shell; its prose renders like any new phrasing.
+				const children = node.children ?? [];
+				return `<Footnote idName={${node.attributes[0].value.value}}>`
+					+ children.map((child, index) => renderNode(child,
+						{ first: index === 0, last: index === children.length - 1 })).join("")
+					+ FOOTNOTE_CLOSING;
+			}
+			if (isEditableAcademicReference(node)) return serializeAcademicReference(node);
 			if (isProtected(node) || node.type.startsWith("mdxJsx")) {
 				throw new Error(`Cannot insert unsupported ${node.type} content`);
 			}
@@ -309,6 +345,9 @@ function renderBody(document, body) {
 		if (sameSemantic(node, entry.snapshot)) return ledger.source.slice(entry.start, entry.end);
 		if (entry.protected) throw new Error(`Protected ${entry.type} source cannot be edited`);
 		if (entry.type === "text" && node.type === "text") return changedTextSource(node, entry, ledger);
+		if (isEditableAcademicReference(node) && entry.type === "mdxJsxTextElement") {
+			return serializeAcademicReference(node);
+		}
 		const wrapperChanged = node.type !== entry.type
 			|| !sameSemantic(withoutChildren(node), withoutChildren(entry.snapshot));
 		if (entry.type === "mdxJsxFlowElement" || entry.type === "mdxJsxTextElement") {
@@ -350,26 +389,48 @@ function protectedProjection(document) {
 	return regions;
 }
 
+/** The parsed body as it was before this serializer added a component import. */
+function withoutAddedImport(root, specifier) {
+	const children = [];
+	for (const child of root.children) {
+		if (child.type !== "mdxjsEsm") {
+			children.push(child);
+			continue;
+		}
+		const value = withoutAcademicImport(child.value, specifier);
+		if (value.trim()) children.push(value === child.value ? child : { ...child, value });
+	}
+	return { ...root, children };
+}
+
 /** Return a validated candidate source; callers decide whether a disk write is needed. */
 export function serializeSourceDocument(document, options) {
 	return serializeSourceDocumentWithParse(document, options).source;
 }
 
 /** Like serializeSourceDocument, also returning the parse of the candidate so callers need not repeat it. */
-export function serializeSourceDocumentWithParse(document, { body = document.body, metadataPatch = {} } = {}) {
+export function serializeSourceDocumentWithParse(document, { body = document.body, metadataPatch = {},
+	academicImportSpecifier = null } = {}) {
 	if (!document?.ledger || !body || body.type !== "root") throw new TypeError("Invalid source document");
 	const nextBodySource = renderBody(document, body);
 	const patches = frontmatterPatches(document.frontmatter, metadataPatch);
-	const candidate = applyPatches(nextBodySource, patches);
+	let candidate = applyPatches(nextBodySource, patches);
 	if (candidate === document.source) return { source: candidate, parsed: document };
-	const reparsed = createSourceDocument(candidate);
+	let reparsed = createSourceDocument(candidate);
+	const imported = withAcademicImport(candidate, reparsed,
+		{ original: document.body, specifier: academicImportSpecifier });
+	if (imported.statement) {
+		candidate = imported.source;
+		reparsed = createSourceDocument(candidate);
+	}
 	const originalProtected = protectedProjection(document);
-	const newProtected = protectedProjection(reparsed);
+	const newProtected = imported.statement
+		? protectedProjection({ body: withoutAddedImport(reparsed.body, imported.specifier) }) : protectedProjection(reparsed);
 	if (JSON.stringify(originalProtected) !== JSON.stringify(newProtected)) {
 		throw Object.assign(new Error("Edited source changed protected MDX content"),
 			{ code: "MDX_PROTECTED_CONTENT_CHANGED" });
 	}
-	if (!sameSupportedStructure(body, reparsed.body)) {
+	if (!sameSupportedStructure(body, imported.statement ? withoutAddedImport(reparsed.body, imported.specifier) : reparsed.body)) {
 		throw Object.assign(new Error("Edited source changed the requested MDX structure"),
 			{ code: "MDX_STRUCTURE_MISMATCH" });
 	}

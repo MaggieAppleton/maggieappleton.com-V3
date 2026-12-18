@@ -64,10 +64,16 @@ async function cloneDependencies(sourceRoot, projectRoot) {
   const cacheNames = new Set([".astro", ".vite"]);
   const entries = (await readdir(source)).filter((entry) => !cacheNames.has(entry));
   await mkdir(destination);
+  // macOS cp clones with -c; GNU cp spells it --reflink=auto and rejects -c.
+  // Both keep node_modules/.bin symlinks as links, which tools such as tsx need
+  // to resolve their own dependencies.
+  const cloneFlags = process.platform === "darwin" ? ["-cR"] : ["-R", "--reflink=auto"];
   try {
-    await execFileAsync("cp", ["-cR", ...entries.map((entry) => join(source, entry)), destination]);
+    await execFileAsync("cp", [...cloneFlags, ...entries.map((entry) => join(source, entry)), destination]);
   } catch {
-    await cp(source, destination, { recursive: true, dereference: true,
+    await rm(destination, { recursive: true, force: true });
+    await mkdir(destination);
+    await cp(source, destination, { recursive: true, verbatimSymlinks: true,
       force: true, mode: constants.COPYFILE_FICLONE,
       filter: (entry) => !cacheNames.has(relative(source, entry)) });
   }
@@ -268,7 +274,9 @@ export async function startFixturePreview(projectRoot, build, { timeout } = {}) 
   const logDirectory = fixturePath(projectRoot, ".local-writing-editor");
   const logPath = join(logDirectory, "fixture-production-preview.log");
   await mkdir(logDirectory, { recursive: true });
-  const child = spawn(process.execPath, [await astroCliPath(projectRoot), "preview", "--host", "127.0.0.1", "--port", String(port)], {
+  // --ignore-lock, as for the dev fixture: under a detected agent session `astro
+  // preview` otherwise backgrounds itself and exits 0 before it is ready.
+  const child = spawn(process.execPath, [await astroCliPath(projectRoot), "preview", "--ignore-lock", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: projectRoot,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
@@ -317,6 +325,18 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
   const logPath = join(logDirectory, "fixture-server.log");
   const markerPath = `.editor-fixture-${randomUUID()}.txt`;
   const marker = randomUUID();
+  // Busy Macs can serve the static marker before the first editor compilation
+  // is ready. Opt in to a bounded browser warmup before functional assertions.
+  const coldStartBudget = process.env.EDITOR_FIXTURE_COLD_START_MS;
+  const coldStartMs = coldStartBudget === undefined ? 0 : Number(coldStartBudget);
+  assert.ok(coldStartBudget === undefined || (Number.isFinite(coldStartMs) && coldStartMs > 0),
+    "EDITOR_FIXTURE_COLD_START_MS must be a finite positive number");
+  const warmSlug = `editor-readiness-${randomUUID()}`;
+  if (coldStartMs > 0) {
+    const path = `src/content/notes/${warmSlug}.mdx`;
+    await writeFile(fixturePath(projectRoot, path), `---\ntitle: Editor readiness fixture\nstartDate: 2026-12-18\nupdated: 2026-12-18\ntype: note\ngrowthStage: seedling\ndraft: true\n---\n\nSynthetic readiness prose.\n`);
+    await writeManifest(projectRoot, (current) => ({ ...current, createdFiles: [...current.createdFiles, path] }));
+  }
   await mkdir(logDirectory, { recursive: true });
   await writeFile(fixturePath(projectRoot, join("public", markerPath)), marker);
   let output = await runFixtureCommand(projectRoot, process.execPath, ["src/scripts/generate-links.js"]);
@@ -335,6 +355,31 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
 
   try {
     await waitForReady(origin, markerPath, marker, child, timeout);
+    if (coldStartMs > 0) {
+      const { chromium } = await import("@playwright/test");
+      const deadline = Date.now() + coldStartMs;
+      const remaining = () => {
+        const ms = deadline - Date.now();
+        assert.ok(ms > 0, `Fixture editor cold start exceeded ${coldStartMs} ms`);
+        return ms;
+      };
+      const browser = await chromium.launch({ headless: true, timeout: Math.min(30_000, remaining()) });
+      try {
+        const page = await browser.newPage();
+        await page.routeWebSocket("**", (socket) => socket.close());
+        while (true) {
+          try {
+            await page.goto(`${origin}/_editor?documentId=notes:${warmSlug}`, { waitUntil: "domcontentloaded", timeout: Math.min(30_000, remaining()) });
+            await page.getByRole("textbox", { name: "Article body" }).waitFor({ timeout: Math.min(10_000, remaining()) });
+            remaining();
+            break;
+          } catch (error) {
+            if (Date.now() >= deadline) throw error;
+            await delay(Math.min(250, remaining()));
+          }
+        }
+      } finally { await browser.close(); }
+    }
   } catch (error) {
     await stopFixtureServer(child, port);
     await writeFile(logPath, output);

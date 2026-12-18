@@ -52,8 +52,12 @@ test.describe("save failure navigation and recovery", () => {
 			) });
 		});
 		await page.setViewportSize({ width: 1440, height: 1000 });
-		await page.goto(server.origin + editorPath);
-		await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible();
+		// Restoring the talk above makes Astro recompile it. Until it has, the editor
+		// says it is still loading and asks for a reload, which is what this does.
+		await expect(async () => {
+			await page.goto(server.origin + editorPath);
+			await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible({ timeout: 5_000 });
+		}).toPass({ timeout: 60_000 });
 	});
 
 	test("multiline inserted writing stays saveable inside its slide", async ({ page }) => {
@@ -108,6 +112,11 @@ test.describe("save failure navigation and recovery", () => {
 		await reopened.getByRole("button", { name: "Recover browser version" }).click();
 		await expect(slideParagraph(reopened))
 			.toHaveText("Writing preserved when exiting the editor.");
+		// The recovered writing saves from this tab. Let it land before the next test
+		// restores the talk, or Astro's watcher can miss that restore.
+		await expect.poll(() => readFile(fixture.resolve(contentPath), "utf8"))
+			.toContain("Writing preserved when exiting the editor.");
+		await expect(reopened.locator(".editor-dock-save-live-status")).toHaveText("Saved");
 		await reopened.close();
 	});
 

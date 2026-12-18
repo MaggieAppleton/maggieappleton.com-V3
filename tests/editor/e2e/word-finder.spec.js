@@ -89,6 +89,37 @@ test.describe.serial("Writing Assist word finder", () => {
 		assert.equal(judgeRequests[0].selection.originalText, "quiet");
 	});
 
+	test("in a narrow window every formatting button stays reachable beside Find words", async ({ page }) => {
+		// Review of 50db410 on a Mac: with Find words in the menu, its 110px minimum
+		// track left the nine formatting buttons about 4px each at a 180px viewport.
+		await mockWordFinder(page);
+		await openDocument(page, server.origin, slugs[3]);
+		const editor = page.getByRole("textbox", { name: "Article body" });
+		const menu = page.getByTestId("selection-menu");
+		const reachable = () => menu.evaluate((element) => [...element.querySelectorAll("button")]
+			.filter((button) => button.getClientRects().length > 0)
+			.map((button) => {
+				const { left, right, top, bottom } = button.getBoundingClientRect();
+				const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+				return { label: button.getAttribute("aria-label") ?? button.textContent.trim(),
+					ok: left >= 0 && right <= window.innerWidth && right - left >= 14 && button.contains(hit) };
+			}));
+		for (const width of [180, 320, 420]) {
+			await page.setViewportSize({ width, height: 700 });
+			await selectText(editor, "quiet", 0);
+			await expect(menu.getByRole("button", { name: "Bold" })).toBeVisible();
+			const buttons = await reachable();
+			const formatting = buttons.filter(({ label }) => label !== "Find words");
+			assert.equal(formatting.length, 9, `${width}px: ${JSON.stringify(buttons)}`);
+			assert.deepEqual(buttons.filter(({ ok }) => !ok), [], `${width}px: ${JSON.stringify(buttons)}`);
+		}
+		// With room for it, Find words sits beside them again.
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await selectText(editor, "quiet", 0);
+		await expect(menu.getByRole("button", { name: "Find words" })).toBeVisible();
+		assert.deepEqual((await reachable()).filter(({ ok }) => !ok), []);
+	});
+
 	test("keyboard shortcut opens the finder, meaning re-ranks results, and Escape restores editor focus", async ({ page }) => {
 		const { generateRequests, judgeRequests } = await mockWordFinder(page);
 		await openDocument(page, server.origin, slugs[1]);

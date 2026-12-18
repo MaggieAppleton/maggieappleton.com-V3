@@ -59,3 +59,20 @@ export function createTalkSchema({ z, contentDate, image }) {
 		versionSummary: z.string().optional(),
 	});
 }
+
+export function createPatternSchema({ z, contentDate }) {
+	return z.object({
+		title: z.string(),
+		description: z.string(),
+		updated: contentDate,
+		startDate: contentDate,
+		type: z.literal("pattern"),
+		topics: z.array(z.string()).optional(),
+		growthStage: z.string(),
+		draft: z.boolean().optional(),
+		toc: z.boolean().optional(),
+		aliases: z.array(z.string()).optional(),
+		version: z.number().optional(),
+		versionSummary: z.string().optional(),
+	});
+}

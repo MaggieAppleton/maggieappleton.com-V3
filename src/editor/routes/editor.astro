@@ -47,6 +47,18 @@ async function waitForAstroEntry(collection, entryId, readCurrent) {
 		: "Astro is still loading the current source. Reload this page in a moment." };
 }
 
+/** Every topic the site already uses, most used first, for the frontmatter drawer's suggestions. */
+function topicCounts(entries) {
+	const counts = new Map();
+	for (const entry of entries) {
+		for (const topic of Array.isArray(entry.data?.topics) ? entry.data.topics : []) {
+			if (typeof topic === "string" && topic.trim()) counts.set(topic, (counts.get(topic) ?? 0) + 1);
+		}
+	}
+	return [...counts].map(([name, count]) => ({ name, count }))
+		.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
 let capability;
 try { capability = editorServerConfig(); } catch { /* Show the local restart path below. */ }
 const { origin, token } = capability ?? {};
@@ -65,10 +77,12 @@ let entry;
 let Content;
 let headings = [];
 let renderError;
+let knownTopics = [];
 if (origin && documentId) {
 	try {
 		const { index, store } = await getEditorServices(loadEditorEntries);
 		record = await index.resolve(documentId);
+		knownTopics = topicCounts(await loadEditorEntries());
 		({ documentRead, entry, Content, headings = [], renderError } = await waitForAstroEntry(
 			record.collection, record.entryId, () => store.readDocument(documentId)));
 	} catch (error) { renderError = error.message; }
@@ -77,6 +91,7 @@ let copy = null;
 try { copy = await getEditorCopy(); } catch { /* Without git the banner below still says nothing false. */ }
 const bootstrap = origin
 	? JSON.stringify({ token, origin, documentId, document: documentRead, copy,
+		collection: record?.collection, topics: knownTopics,
 		// Browser tests shorten the idle wait; the writer gets the default.
 		autosaveIdleMs: Number(process.env.LOCAL_EDITOR_AUTOSAVE_IDLE_MS) || undefined,
 	}).replaceAll("<", "\\u003c")
@@ -104,7 +119,8 @@ Astro.response.headers.set("Cache-Control", "no-store");
 		<script id="local-editor-bootstrap" type="application/json" set:html={bootstrap} />
 		<script is:inline type="module">
 			import { mountWritingEditor } from "/src/editor/client/mount.mjs";
-			mountWritingEditor();
+			import { mountForPage } from "/src/editor/client/mount-lifecycle.mjs";
+			mountForPage(mountWritingEditor);
 		</script>
 	</PostLayout>
 ) : (
@@ -122,8 +138,8 @@ Astro.response.headers.set("Cache-Control", "no-store");
 			) : (
 				<>
 					<h1>Local writing</h1>
-					<p>Open an existing note, essay, or talk and choose Edit on its page.</p>
-					<p><a href="/notes">Notes</a> · <a href="/essays">Essays</a> · <a href="/talks">Talks</a></p>
+					<p>Open an existing note, essay, pattern, or talk and choose Edit on its page.</p>
+					<p><a href="/notes">Notes</a> · <a href="/essays">Essays</a> · <a href="/patterns">Patterns</a> · <a href="/talks">Talks</a></p>
 				</>
 			)}
 		</section>

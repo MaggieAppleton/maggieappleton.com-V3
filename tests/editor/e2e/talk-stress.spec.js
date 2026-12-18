@@ -73,10 +73,19 @@ test.describe("Real talk transcript stress", () => {
 
 	test.beforeEach(async ({ page }) => {
 		trackErrors(page);
+		// The talk embeds a YouTube recording above the transcript. Its player logs
+		// its own console errors (such as permissions-policy violations) that vary
+		// with YouTube's current code and the network, so it is stubbed here.
+		await page.route("https://www.youtube.com/**", (route) =>
+			route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Video</title>" }));
 		await fixture.write(contentPath, source);
 		await page.setViewportSize({ width: 1440, height: 1000 });
-		await page.goto(`${server.origin}/_editor?documentId=talks%3Afortune-telling`);
-		await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible();
+		// Restoring the talk above makes Astro recompile it. Until it has, the editor
+		// says it is still loading and asks for a reload, which is what this does.
+		await expect(async () => {
+			await page.goto(`${server.origin}/_editor?documentId=talks%3Afortune-telling`);
+			await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible({ timeout: 5_000 });
+		}).toPass({ timeout: 60_000 });
 		await expect(page.locator(".editor-body [data-slide]")).toHaveCount(slideCount);
 		await expect.poll(async () => {
 			const frame = page.frames().find((frame) => frame.url().includes("/talk-decks/fortune-telling"));

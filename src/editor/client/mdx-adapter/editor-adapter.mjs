@@ -15,10 +15,15 @@ import { LocalLinkDialog } from "./link-dialog.mjs";
 import { createKeyboardSelectionSyncPlugin } from "./selection-sync.mjs";
 import { createSelectionMenuPlugin } from "./selection-menu.mjs";
 import { createQuoteBackspacePlugin } from "./quote-blocks.mjs";
+import { createFootnotePlugin } from "./footnotes.mjs";
+import { createWikiLinkPickerPlugin } from "./wiki-link-picker.mjs";
+import { createAcademicReferencePlugin } from "./academic-reference-plugin.mjs";
+import { AcademicReferenceNode } from "./academic-reference-node.mjs";
+import { createMarkerActionsPlugin } from "./marker-actions.mjs";
 
 /** One production adapter for the live page and the actual-engine corpus harness. */
 export function createEditorAdapter({ source, renderedRoot = null, renderedRegistry = null,
-	renderedRegionKeys = null }) {
+	renderedRegionKeys = null, academicImport = null }) {
 	const sourceDocument = createSourceDocument(source);
 	const bodyOffset = sourceDocument.body.children[0]?.position?.start?.offset ?? source.length;
 	const identity = createIdentityAdapter(sourceDocument, bodyOffset);
@@ -26,6 +31,13 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 	const registry = renderedRegistry ?? (renderedRoot ? createRenderedRegionRegistry(renderedRoot) : null);
 	let acknowledgedDocument = sourceDocument;
 	let lastRecoveryRegionKeys = null;
+	// Numbers saved since mount count too, so a re-added footnote never reuses one.
+	const footnotes = createFootnotePlugin({
+		sourceText: () => `${sourceDocument.source}\n${acknowledgedDocument.source}`,
+	});
+	const markerActions = createMarkerActionsPlugin({
+		sourceText: () => `${sourceDocument.source}\n${acknowledgedDocument.source}`,
+	});
 	const original = new Map();
 	const baseline = new Map();
 	const originalFingerprints = new Map();
@@ -82,7 +94,8 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 	}
 	function exportSource(metadataPatch = {}) {
 		const body = exportBody();
-		const { source: bodySource, parsed: bodyParse } = serializeSourceDocumentWithParse(sourceDocument, { body });
+		const { source: bodySource, parsed: bodyParse } = serializeSourceDocumentWithParse(sourceDocument,
+			{ body, academicImportSpecifier: academicImport });
 		let metadataSource = acknowledgedDocument.source;
 		for (const patch of frontmatterPatches(acknowledgedDocument.frontmatter, metadataPatch)
 			.sort((a, b) => b.start - a.start)) {
@@ -125,22 +138,31 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 			markdownShortcutPlugin(),
 			createWritingJsxPlugin(identity.owners, registry?.talkLayouts?.forSource(sourceDocument)),
 			createProtectedPlugin(sourceDocument, identity.owners),
+			createAcademicReferencePlugin(identity.owners),
 			wiki.plugin,
 			createListTabKeysPlugin(),
 			createInlineCodeKeyPlugin(),
 			createPlainSpaceKeyPlugin(),
 			createQuoteBackspacePlugin(),
 			createKeyboardSelectionSyncPlugin(),
-			createSelectionMenuPlugin(),
+			createSelectionMenuPlugin({ insertFootnote: (options) => footnotes.insert(options) }),
+			footnotes.plugin,
+			markerActions.plugin,
+			createWikiLinkPickerPlugin(),
 			identity.plugin,
 		],
-		additionalLexicalNodes: [WritingJsxNode, ProtectedNode, DropCapTextNode, WikiLinkTextNode, LiteralWikiTextNode],
+		additionalLexicalNodes: [WritingJsxNode, ProtectedNode, DropCapTextNode, WikiLinkTextNode, LiteralWikiTextNode,
+			AcademicReferenceNode],
 		captureBaseline,
 		baselineReady: () => baseline.size > 0,
 		exportBody,
 		exportSource,
 		recoveryRegionKeys: () => lastRecoveryRegionKeys,
 		wiki: { selectedTarget: wiki.selectedTarget, applyTarget: wiki.applyTarget },
+		/** Editor commands other features can call, e.g. "Convert to footnote". */
+		footnotes: { insert: footnotes.insert },
+		/** TODO drawer actions: resolve, toFootnote, addUrl. */
+		markers: markerActions.actions,
 		acknowledgeSource(source) { acknowledgedDocument = createSourceDocument(source); },
 	};
 }

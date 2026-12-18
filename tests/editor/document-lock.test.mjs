@@ -129,3 +129,22 @@ test("without Web Locks the editor stays writable", async () => {
 	const lock = createDocumentLock({ worktreeId: "w", documentId: "notes:x", locks: null, storage: null });
 	assert.equal((await lock.start()).mode, "owner");
 });
+
+test("a lock granted after dispose() goes straight back to the next tab", async (t) => {
+	const open = tabs(t);
+	// A slow grant, as when a takeover waits for the old tab to unload.
+	let grant;
+	const delayed = { request: (name, options, callback) => new Promise((resolve, reject) => {
+		grant = () => navigator.locks.request(name, options, callback).then(resolve, reject);
+	}) };
+	const first = open({ locks: delayed });
+	const started = first.start();
+	await until(() => grant, "the lock request");
+	// The route is torn down while the lock is still being claimed.
+	first.dispose();
+	grant();
+	await started;
+	assert.notEqual(first.state.mode, "owner");
+	const next = open();
+	assert.equal((await next.start()).mode, "owner");
+});

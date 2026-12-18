@@ -1,4 +1,5 @@
 import { isWritingComponent } from "./writing-components.mjs";
+import { isEditableAcademicReference } from "./academic-reference.mjs";
 
 const EDITABLE_TYPES = new Set([
 	"root", "paragraph", "heading", "blockquote", "list", "listItem",
@@ -11,7 +12,7 @@ export function isProtected(node) {
 	if (node.data?.__editorProtected) return true;
 	if (node.type === "yaml") return true;
 	if (node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") {
-		return !isWritingComponent(node);
+		return !isWritingComponent(node) && !isEditableAcademicReference(node);
 	}
 	return !EDITABLE_TYPES.has(node.type);
 }

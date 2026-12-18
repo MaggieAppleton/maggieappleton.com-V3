@@ -3,6 +3,7 @@ import { $applyNodeReplacement, $createTextNode, $getNodeByKey, $getSelection,
 	$isRangeSelection, TextNode } from "lexical";
 import React, { useEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext.js";
+import { isWritableWikiTarget, restoreWikiReferences, unescapeWikiSource, wikiTokenSource } from "../../source/wiki-token.mjs";
 
 const WIKI_TOKEN = /\[\[[^\[\]\n]+\]\]/u;
 const WIKI_TOKENS = /\[\[[^\[\]\n]+\]\]/gu;
@@ -20,6 +21,9 @@ class TokenTextNode extends TextNode {
 export class WikiLinkTextNode extends TokenTextNode {
 	static getType() { return "editor-wiki-link"; }
 	exportJSON() { return { ...super.exportJSON(), type: "editor-wiki-link" }; }
+	// Text typed at the closing brackets belongs to the prose after the link.
+	// Lexical then inserts it itself, rather than Chrome typing into the token.
+	canInsertTextAfter() { return false; }
 	createDOM(config, editor) {
 		const element = super.createDOM(config, editor);
 		element.classList.add("editor-wiki-link");
@@ -41,7 +45,8 @@ function sourceTokenKinds(node, source, bodyOffset) {
 	const visibleTokens = [...node.value.matchAll(WIKI_TOKENS)];
 	if (sourceTokens.length !== visibleTokens.length) return null;
 	return sourceTokens.map((match, index) => {
-		if (match[0].replace(/^\\/u, "") !== visibleTokens[index][0]) return null;
+		// Escaped punctuation inside the brackets (`[[A \\*B\\*]]`) still spells the visible target.
+		if (unescapeWikiSource(match[0].replace(/^\\/u, "")) !== visibleTokens[index][0]) return null;
 		let precedingBackslashes = match[0].startsWith("\\") ? 1 : 0;
 		for (let at = match.index - 1; at >= 0 && raw[at] === "\\"; at--) precedingBackslashes++;
 		return precedingBackslashes % 2 === 1 ? "literal" : "link";
@@ -71,8 +76,13 @@ function exportToken(lexicalNode, mdastParent, actions, type) {
 function WikiLinkTransform() {
 	const [editor] = useLexicalComposerContext();
 	useEffect(() => {
+		// A target GFM would turn into a URL or email link (`www.example.com`) can
+		// never be a wiki link on the site, so it stays plain text.
+		const linkable = (token) => isWritableWikiTarget(token.slice(2, -2));
 		const unwrapToken = (node) => {
-			if (node.isComposing() || (WHOLE_WIKI_TOKEN.test(node.getTextContent()) && !node.hasFormat("code"))) return;
+			const text = node.getTextContent();
+			if (node.isComposing() || (WHOLE_WIKI_TOKEN.test(text) && !node.hasFormat("code")
+				&& (node instanceof LiteralWikiTextNode || linkable(text)))) return;
 			const plain = $createTextNode(node.getTextContent());
 			plain.setFormat(node.getFormat()).setStyle(node.getStyle());
 			node.replace(plain);
@@ -81,7 +91,13 @@ function WikiLinkTransform() {
 		const unwrapLiteral = editor.registerNodeTransform(LiteralWikiTextNode, unwrapToken);
 		const wrap = editor.registerNodeTransform(TextNode, (node) => {
 			if (node.isComposing() || node.hasFormat("code")) return;
-			const match = WIKI_TOKEN.exec(node.getTextContent());
+			// The editor collapses whitespace like the page, so Chrome types U+00A0
+			// for the space that starts the prose after a link. Keep it a space.
+			if (node.getPreviousSibling() instanceof WikiLinkTextNode && node.getTextContent().startsWith("\u00a0")
+				&& !(node instanceof WikiLinkTextNode)) {
+				node.spliceText(0, 1, " ", false);
+			}
+			const match = [...node.getTextContent().matchAll(WIKI_TOKENS)].find((found) => linkable(found[0]));
 			if (!match) return;
 			const start = match.index;
 			const parts = node.splitText(start, start + match[0].length);
@@ -103,9 +119,19 @@ export function createWikiLinkPlugin(sourceDocument, bodyOffset) {
 			// MDXEditor serializes its own mdast after every transaction, before our
 			// source-aware serializer runs. Teach that path the two wiki token types.
 			realm.pub(addToMarkdownExtension$, { handlers: {
-				editorWikiLink: (node) => node.value,
-				editorEscapedWiki: (node) => `\\${node.value}`,
+				editorWikiLink: (node) => wikiTokenSource(node.value),
+				editorEscapedWiki: (node) => wikiTokenSource(node.value, { escaped: true }),
 			} });
+			// Before source identities attach (priority 1000), so `[[Target]]` beside a
+			// `[Target]: url` definition is one text node here as in the source ledger.
+			realm.pub(addImportVisitor$, {
+				priority: 1010,
+				testNode: "root",
+				visitNode({ mdastNode, actions }) {
+					restoreWikiReferences(mdastNode, sourceDocument.source.slice(bodyOffset));
+					actions.nextVisitor();
+				},
+			});
 			realm.pub(addImportVisitor$, {
 				priority: 960,
 				testNode: (node) => node.type === "text" && WIKI_TOKEN.test(node.value),

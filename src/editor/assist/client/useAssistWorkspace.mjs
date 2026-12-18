@@ -46,6 +46,7 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 	const [roleAnnouncement, setRoleAnnouncement] = useState("");
 	const assistPlugin = useMemo(() => createAssistPlugin(setLexicalEditor), []);
 	const assistTransport = useMemo(() => createAssistTransport({ boot }), [boot]);
+	const academicLookup = useMemo(() => (url, options) => assistTransport.academicMetadata(url, options), [assistTransport]);
 	const title = useMemo(() => createSourceDocument(boot.document.source).metadata.title ?? "Untitled", [boot]);
 	useEffect(() => {
 		let active = true;
@@ -94,7 +95,7 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 		});
 		setPinned((current) => {
 			if (!current) return null;
-			if (!current.annotation) return current;
+			if (!current.annotation || current.annotation.marker) return current;
 			const live = annotations.find((item) => item.id === current.annotation.id);
 			return !live ? null : live === current.annotation ? current : { ...current, annotation: live };
 		});
@@ -134,7 +135,7 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 	}, [hover, pinned, assistController, assistTransport]);
 	useEffect(() => {
 		const annotation = pinned?.annotation;
-		if (annotation?.tool !== "checks" || annotation.kind !== "citation" || !assistController) return;
+		if (annotation?.tool !== "checks" || annotation.kind !== "citation" || annotation.marker || !assistController) return;
 		const key = `${annotation.id}:${annotation.unitHash}`;
 		if (citationData[key] || citationPending.current.has(key)) return;
 		const sentence = assistController.getSentence(annotation.target?.sentenceId)?.sentence.text;
@@ -174,17 +175,68 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 				notice: "The sentence changed. Search again before inserting a citation.", noticeClaimKey: claimKey } }));
 			return;
 		}
+		runCitationSearch(key, claim);
+	};
+	/** Search for one claim's sources and keep the results under its check. */
+	function runCitationSearch(key, claim) {
+		const claimKey = `${claim.start}:${claim.end}`;
+		const requestKey = `${key}:${claimKey}`;
+		if (citationSearchPending.current.has(requestKey)) return;
 		citationSearchPending.current.add(requestKey);
 		setCitationData((current) => ({ ...current, [key]: { ...current[key], notice: null, noticeClaimKey: null,
 			results: { ...current[key].results, [claimKey]: { status: "loading", sources: [] } },
 		} }));
-		void assistTransport.findCitationSources(claim.text, claim.sourceType).then(({ sources }) => {
+		void assistTransport.findCitationSources(claim.query ?? claim.text, claim.sourceType).then(({ sources }) => {
 			setCitationData((current) => ({ ...current, [key]: { ...current[key],
 				results: { ...current[key].results, [claimKey]: { status: "ready", sources: Array.isArray(sources) ? sources : [] } },
 			} }));
 		}, () => setCitationData((current) => ({ ...current, [key]: { ...current[key],
 			results: { ...current[key].results, [claimKey]: { status: "error", sources: [] } },
 		} }))).finally(() => citationSearchPending.current.delete(requestKey));
+	}
+	/**
+	 * Open the citation finder on a `[citation: question]` marker from the TODO
+	 * drawer and start searching straight away. `onInserted` runs after a source
+	 * is inserted while "Remove the marker" is ticked.
+	 */
+	const findSourcesForMarker = (item, { onInserted } = {}) => {
+		const target = assistController?.citationMarkerTarget(item);
+		if (!target) throw new Error("No claim found beside this marker");
+		const { annotation, claim, sentence, anchorRect, anchorRectFor } = target;
+		const key = `${annotation.id}:${annotation.unitHash}`;
+		setCitationData((current) => ({ ...current, [key]: { status: "ready", sentence, claims: [claim], results: {},
+			marker: { question: claim.question, removeOnInsert: true } } }));
+		setHover(null);
+		setPinned({ annotation, anchorRect, anchorRectFor, onInserted });
+		runCitationSearch(key, claim);
+	};
+	const setMarkerRemoval = (removeOnInsert) => {
+		const annotation = pinned?.annotation;
+		if (!annotation?.marker) return;
+		const key = `${annotation.id}:${annotation.unitHash}`;
+		setCitationData((current) => current[key]?.marker ? { ...current, [key]: { ...current[key],
+			marker: { ...current[key].marker, removeOnInsert } } } : current);
+	};
+	/** After a marker's citation lands, clear the `[citation: …]` marker if asked to. */
+	const afterMarkerInsert = (key) => {
+		if (!pinned?.annotation?.marker || !citationData[key]?.marker?.removeOnInsert) return;
+		try { pinned.onInserted?.(); } catch { /* The marker stays; the drawer still lists it. */ }
+	};
+	const insertAcademicReference = (claim, source, fields) => {
+		const annotation = pinned?.annotation;
+		if (annotation?.kind !== "citation") return false;
+		const key = `${annotation.id}:${annotation.unitHash}`;
+		const saved = citationData[key];
+		const claimKey = `${claim.start}:${claim.end}`;
+		if (!saved?.results?.[claimKey]?.sources?.some((item) => item.url === source.url && item.passage === source.passage)
+			|| !assistController?.insertAcademicReference(annotation, { ...claim, sentence: saved.sentence }, fields)) {
+			setCitationData((current) => ({ ...current, [key]: { ...current[key],
+				notice: "The sentence changed. Search again before inserting a citation.", noticeClaimKey: claimKey } }));
+			return false;
+		}
+		afterMarkerInsert(key);
+		setPinned(null);
+		return true;
 	};
 	const insertCitation = (claim, source) => {
 		const annotation = pinned?.annotation;
@@ -198,6 +250,7 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 				notice: "The sentence changed. Search again before inserting a citation.", noticeClaimKey: claimKey } }));
 			return;
 		}
+		afterMarkerInsert(key);
 		setPinned(null);
 	};
 	useEffect(() => {
@@ -245,8 +298,12 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 		try { localStorage.setItem(TOOL_STORAGE_KEY, JSON.stringify(next)); } catch { /* Storage can be unavailable. */ }
 		assistController?.setToolEnabled(id, enabled);
 	}
+	const citationFinderReady = Boolean(assistController && assistStatus?.tools?.checks?.available);
 	return {
 		plugin: assistPlugin,
+		academicLookup,
+		/** The TODO drawer's "Find sources", or null while Writing Assist can't search. */
+		findSourcesForMarker: citationFinderReady ? findSourcesForMarker : null,
 		dock: {
 			assistOpen, onAssistToggle: setAssistOpen,
 			assistPanelProps: { config: assistStatus?.config, status: assistStatus,
@@ -255,8 +312,8 @@ export function useAssistWorkspace({ article, boot, adapterKey }) {
 		surface: React.createElement(AssistSurface, {
 			lexicalEditor, assistController, assistStatus, assistTransport, title, chatSessions,
 			hover, setHover, pinned, setPinned, roleAnnouncement,
-			checkGenerated, citationData, findCitationSources, insertCitation, retryCitationExtraction,
-			openWordFinder, closeWordFinder,
+			checkGenerated, citationData, findCitationSources, insertCitation, insertAcademicReference,
+			retryCitationExtraction, setMarkerRemoval, openWordFinder, closeWordFinder,
 		}),
 	};
 }

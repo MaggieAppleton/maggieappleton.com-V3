@@ -4,7 +4,7 @@ import { assertEditorRequest, readEditorJson } from "../../server/request-guards
 import { EditorServiceError } from "../../server/errors.mjs";
 import { editorError, editorJson, editorServerConfig } from "../../server/runtime.mjs";
 import { assistConfig, openAIReasoningEffort } from "../config.mjs";
-import { createCitationService } from "../server/citations.mjs";
+import { createCitationService, fetchCitationResource, lookupAcademicMetadata } from "../server/citations.mjs";
 
 export const prerender = false;
 
@@ -63,6 +63,7 @@ function citationService() {
 	const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 	const model = assistConfig.tools.checks.generator.model;
 	return createCitationService({
+		fetchResource: fetchCitationResource,
 		async generate(input) {
 			const response = await client.responses.create(citationGenerationRequest(input, model), { signal: input.signal });
 			return responseJson(response);
@@ -78,8 +79,15 @@ export async function ALL({ request }) {
 	try {
 		await assertEditorRequest(request, { ...editorServerConfig(), methods: ["POST"] });
 		const input = await readEditorJson(request, { limit: 8 * 1024 });
+		if (input?.action === "metadata") {
+			// Paper details come from public metadata alone; no model is involved.
+			if (typeof input.url !== "string" || input.url.length > 2000) {
+				throw new EditorServiceError(400, "invalid_citation_request", "A DOI or paper URL is required");
+			}
+			return editorJson(await lookupAcademicMetadata(input.url, { signal: request.signal }));
+		}
 		if (input?.action !== "extract" && input?.action !== "search") {
-			throw new EditorServiceError(400, "invalid_citation_request", "Citation action must be extract or search");
+			throw new EditorServiceError(400, "invalid_citation_request", "Citation action must be extract, search or metadata");
 		}
 		const service = citationService();
 		const result = input.action === "extract"

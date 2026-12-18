@@ -63,7 +63,7 @@ test("pinned citation extracts two claims, searches on click, retains results, a
 		await page.locator(".writing-assist-marker--citation").click();
 		await expect(dialog).toContainText(source.passage);
 		assert.equal(requests.length, 2, "reopening must not repeat extraction or search");
-		await dialog.getByRole("button", { name: "Insert citation" }).click();
+		await dialog.getByRole("button", { name: "Insert link" }).click();
 		await expect(dialog).toHaveCount(0);
 		await expect.poll(() => readFile(fixture.resolve(`src/content/notes/${slug}.mdx`), "utf8"))
 			.toContain(`[${claims[0].text}](${source.url})`);

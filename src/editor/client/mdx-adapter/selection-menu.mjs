@@ -6,16 +6,19 @@ import {
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext.js";
 import { $createHeadingNode, $isHeadingNode, $isQuoteNode } from "@lexical/rich-text";
 import { $createParagraphNode, $getSelection, $isRangeSelection, $isTextNode } from "lexical";
-import { LinkSimple, QuotesIcon, TextB, TextHOne, TextHThree, TextHTwo, TextItalic } from "@phosphor-icons/react";
+import { LinkSimple, QuotesIcon, TextB, TextHOne, TextHThree, TextHTwo, TextItalic, TextSuperscript } from "@phosphor-icons/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Button, ButtonGroup } from "./link-menu-controls.mjs";
+import { AcademicCapIcon } from "./academic-reference-node.mjs";
+import { openAcademicReferenceCreator } from "./academic-reference-plugin.mjs";
 import { WritingJsxNode } from "./writing-jsx-node.mjs";
 import { $quoteOf, $unwrapQuotes, $wrapInQuote } from "./quote-blocks.mjs";
+import { $footnoteBlocked, $isFootnoteNode } from "./footnotes.mjs";
 
 const h = React.createElement;
-const MENU_WIDTH = 266;
+const MENU_WIDTH = 336;
 const MENU_HEIGHT = 44;
 const EDGE = 12;
 
@@ -35,10 +38,17 @@ function isWithinIntroParagraph(node) {
 	return false;
 }
 
+function isWithinFootnote(node) {
+	for (let current = node; current; current = current.getParent()) {
+		if ($isFootnoteNode(current)) return true;
+	}
+	return false;
+}
+
 function isEditableText(node) {
 	if (!$isTextNode(node) || node.hasFormat("code")) return false;
 	for (let parent = node.getParent(); parent; parent = parent.getParent()) {
-		if (parent instanceof WritingJsxNode && !isIntroParagraph(parent)) return false;
+		if (parent instanceof WritingJsxNode && !isIntroParagraph(parent) && !$isFootnoteNode(parent)) return false;
 	}
 	return true;
 }
@@ -68,12 +78,12 @@ function selectionDetails(selection) {
 	if (!selection.getTextContent().trim()) return null;
 	const nodes = selection.getNodes();
 	const textNodes = nodes.filter($isTextNode);
-	if (!textNodes.length || nodes.some((node) => !["text", "editor-drop-cap", "link", "paragraph", "heading", "quote", "root"]
-		.includes(node.getType()) && !isIntroParagraph(node))) return null;
+	if (!textNodes.length || nodes.some((node) => !["text", "editor-drop-cap", "editor-wiki-link", "link", "paragraph", "heading", "quote", "root"]
+		.includes(node.getType()) && !isIntroParagraph(node) && !$isFootnoteNode(node))) return null;
 	const blocks = new Set();
 	for (const node of nodes) {
 		if ($isTextNode(node) && !isEditableText(node)) return null;
-		if (node.getType() === "root") continue;
+		if (node.getType() === "root" || $isFootnoteNode(node)) continue;
 		const block = blockOf(node);
 		if (!isBlock(block)) return null;
 		// A quote is listed alongside its paragraphs; only its paragraphs count.
@@ -86,7 +96,8 @@ function selectionDetails(selection) {
 		bold: textNodes.every((node) => node.hasFormat("bold")),
 		italic: textNodes.every((node) => node.hasFormat("italic")),
 		heading: activeHeading,
-		headingDisabled: nodes.some(isWithinIntroParagraph) || [...blocks].some($isQuoteNode),
+		headingDisabled: nodes.some(isWithinIntroParagraph) || nodes.some(isWithinFootnote) || [...blocks].some($isQuoteNode),
+		footnoteBlocked: $footnoteBlocked(selection),
 		quote: [...blocks].every((block) => $quoteOf(block)),
 	};
 }
@@ -121,7 +132,7 @@ function menuPosition(rect, menuWidth = MENU_WIDTH) {
 	return { left, top };
 }
 
-function SelectionMenu() {
+function SelectionMenu({ insertFootnote }) {
 	const [editor] = useLexicalComposerContext();
 	const [activeEditor, readOnly, viewMode, linkState] = useCellValues(
 		activeEditor$, readOnly$, viewMode$, linkDialogState$);
@@ -241,9 +252,9 @@ function SelectionMenu() {
 	if (!menu || linkState.type !== "inactive") return null;
 	const root = editor.getRootElement()?.closest(".mdxeditor");
 	if (!root) return null;
-	function button(label, Icon, active, action, toggle = true, disabled = false) {
+	function button(label, Icon, active, action, toggle = true, disabled = false, title = label) {
 		const props = {
-			key: label, variant: "ghost", size: "icon", title: label,
+			key: label, variant: "ghost", size: "icon", title,
 			"aria-label": label, disabled,
 			onMouseDown: (event) => event.preventDefault(),
 			onClick: action,
@@ -259,6 +270,10 @@ function SelectionMenu() {
 			else $wrapInQuote(selection);
 		});
 	}
+	function addFootnote() {
+		setMenu(null);
+		try { insertFootnote?.(); } catch { /* The button is disabled where a footnote cannot go. */ }
+	}
 	function toggleHeading(tag) {
 		convertBlocks(() => menu.heading === tag ? $createParagraphNode() : $createHeadingNode(tag));
 	}
@@ -270,17 +285,22 @@ function SelectionMenu() {
 		: [button("Bold", TextB, menu.bold, () => applyFormat("bold")),
 		button("Italic", TextItalic, menu.italic, () => applyFormat("italic")),
 		button("Link", LinkSimple, false, () => { setMenu(null); openLink(); }, false),
+		button("Citation", AcademicCapIcon, false, () => {
+			if (openAcademicReferenceCreator(editor)) setMenu(null);
+		}, false),
 		button("Heading 1", TextHOne, menu.heading === "h1", () => toggleHeading("h1"), true, menu.headingDisabled),
 		button("Heading 2", TextHTwo, menu.heading === "h2", () => toggleHeading("h2"), true, menu.headingDisabled),
 		button("Heading 3", TextHThree, menu.heading === "h3", () => toggleHeading("h3"), true, menu.headingDisabled),
-		button("Quote", QuotesIcon, menu.quote, toggleQuote, true, menu.headingDisabled)],
+		button("Quote", QuotesIcon, menu.quote, toggleQuote, true, menu.headingDisabled),
+		button("Add footnote", TextSuperscript, false, addFootnote, false, Boolean(menu.footnoteBlocked),
+			menu.footnoteBlocked ?? `Add footnote (${/Mac/u.test(navigator.platform) ? "⌘⇧F" : "Ctrl+Shift+F"})`)],
 		h("span", { className: "local-selection-word-finder" }))), root);
 }
 
-export function createSelectionMenuPlugin() {
+export function createSelectionMenuPlugin({ insertFootnote } = {}) {
 	return realmPlugin({
 		init(realm) {
-			realm.pub(addComposerChild$, () => h(SelectionMenu));
+			realm.pub(addComposerChild$, () => h(SelectionMenu, { insertFootnote }));
 		},
 	})();
 }

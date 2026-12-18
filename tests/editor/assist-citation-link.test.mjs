@@ -4,6 +4,7 @@ import { createEditor, $createParagraphNode, $createTextNode, $getRoot } from "l
 import { $createLinkNode, LinkNode } from "@lexical/link";
 import { createAssistController } from "../../src/editor/assist/client/assist-controller.mjs";
 import { getClientTool, registerClientTool } from "../../src/editor/assist/client/tools/registry.mjs";
+import { $isAcademicReferenceNode, AcademicReferenceNode } from "../../src/editor/client/mdx-adapter/academic-reference-node.mjs";
 
 function fakeElement(ownerDocument) {
 	return {
@@ -66,7 +67,7 @@ function harness({ text, linkedText = null } = {}) {
 	const highlights = new Map();
 	globalThis.CSS = { highlights };
 	globalThis.Highlight = class { constructor(...ranges) { this.ranges = ranges; } };
-	const editor = createEditor({ namespace: "citation-link-test", nodes: [LinkNode], onError: (error) => { throw error; } });
+	const editor = createEditor({ namespace: "citation-link-test", nodes: [LinkNode, AcademicReferenceNode], onError: (error) => { throw error; } });
 	const checksTool = getClientTool("checks");
 	const restoreCheckTool = registerClientTool({ ...checksTool, markerPresenter: () => null });
 	const domByKey = new Map();
@@ -188,5 +189,53 @@ test("insertCitation rejects a dead annotation, linked text, and non-HTTP URLs",
 			{ sentence: sentenceText, text: claim, start, end: start + claim.length }, "https://climate.example/report"), false);
 	} finally {
 		edited.cleanup();
+	}
+});
+
+const academicFields = { label: "Esterman and Rothlein, 2019", title: "Models of sustained attention",
+	href: "https://doi.org/10.1016/j.copsyc.2019.03.005", year: "2019", authors: "Michael Esterman and David Rothlein",
+	abstract: "Sustained attention fluctuates." };
+
+test("insertAcademicReference cites the claim in parentheses right after it", () => {
+	const sentenceText = "Attention fluctuates with alertness across the day.";
+	const testContext = harness({ text: sentenceText });
+	try {
+		const text = "Attention fluctuates with alertness";
+		assert.equal(testContext.controller.insertAcademicReference(testContext.annotation,
+			{ sentence: sentenceText, text, start: 0, end: text.length }, academicFields), true);
+		testContext.editor.getEditorState().read(() => {
+			const children = $getRoot().getFirstChild().getChildren();
+			assert.equal($getRoot().getTextContent(),
+				"Attention fluctuates with alertness (Esterman and Rothlein, 2019) across the day.");
+			const citation = children.find($isAcademicReferenceNode);
+			assert.deepEqual(citation.getFields(), academicFields);
+			assert.equal(citation.getSourceId(), null);
+		});
+	} finally {
+		testContext.cleanup();
+	}
+});
+
+test("insertAcademicReference refuses incomplete fields, stale sentences and linked claims", () => {
+	const sentenceText = "Attention fluctuates with alertness across the day.";
+	const text = "Attention fluctuates";
+	const fresh = harness({ text: sentenceText });
+	try {
+		assert.equal(fresh.controller.insertAcademicReference(fresh.annotation,
+			{ sentence: sentenceText, text, start: 0, end: text.length }, { ...academicFields, href: "javascript:alert(1)" }), false);
+		assert.equal(fresh.controller.insertAcademicReference(fresh.annotation,
+			{ sentence: sentenceText, text, start: 0, end: text.length }, { ...academicFields, title: "" }), false);
+		assert.equal(fresh.controller.insertAcademicReference(fresh.annotation,
+			{ sentence: "Old sentence.", text, start: 0, end: text.length }, academicFields), false);
+		fresh.editor.getEditorState().read(() => assert.equal($getRoot().getTextContent(), sentenceText));
+	} finally {
+		fresh.cleanup();
+	}
+	const linked = harness({ text: sentenceText, linkedText: "Attention" });
+	try {
+		assert.equal(linked.controller.insertAcademicReference(linked.annotation,
+			{ sentence: sentenceText, text, start: 0, end: text.length }, academicFields), false);
+	} finally {
+		linked.cleanup();
 	}
 });

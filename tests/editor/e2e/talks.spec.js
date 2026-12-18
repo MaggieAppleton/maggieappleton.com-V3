@@ -1,7 +1,13 @@
-import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { createFixtureProject, startFixtureServer } from "../fixture-project.mjs";
+
+// The Reveal iframe attaches after the editor mounts, so wait for it to appear.
+async function liveDeckFrame(page) {
+  const find = () => page.frames().find((frame) => frame.url().includes("/talk-decks/fortune-telling"));
+  await expect.poll(() => Boolean(find()), { message: "the real Reveal frame is present" }).toBe(true);
+  return find();
+}
 
 test("edits a slide transcript without changing the deck or publishing the draft", async ({ page }) => {
   test.setTimeout(240_000);
@@ -50,8 +56,7 @@ The second slide's transcript.
     await page.goto(`${server.origin}/editor-talk-fixture`);
     await page.getByRole("link", { name: "Edit", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Article body" })).toBeVisible();
-    const liveFrame = page.frames().find((frame) => frame.url().includes("/talk-decks/fortune-telling"));
-    assert.ok(liveFrame);
+    const liveFrame = await liveDeckFrame(page);
     await liveFrame.waitForFunction(() => window.deck?.isReady());
     let slideReloads = 0;
     page.on("framenavigated", (frame) => {
@@ -84,8 +89,7 @@ The second slide's transcript.
     await page.reload();
     await expect(page.locator('.editor-body [data-slide="1"] p').last())
       .toHaveText("A new paragraph for this slide.");
-    const frame = page.frames().find((frame) => frame.url().includes("/talk-decks/fortune-telling"));
-    assert.ok(frame, "the real Reveal frame remains in editing mode");
+    const frame = await liveDeckFrame(page);
     await frame.waitForFunction(() => window.deck?.isReady());
     await page.locator('.editor-body [data-slide="1"]').evaluate((element) =>
       window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top - innerHeight * 0.4));

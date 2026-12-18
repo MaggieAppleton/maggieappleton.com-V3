@@ -52,7 +52,21 @@ test.describe.serial("the local editor with outside file changes", () => {
 
 	async function typeAtEnd(page, text) {
 		await body(page).click();
-		await page.keyboard.press("ControlOrMeta+End");
+		// macOS Chromium does not move the caret with Cmd+End. As in the
+		// route-teardown cases, place it explicitly so this tests disk merging.
+		await page.evaluate(() => {
+			const last = document.querySelector(".editor-body p:last-child");
+			const walker = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+			let node = null;
+			while (walker.nextNode()) node = walker.currentNode;
+			const range = document.createRange();
+			range.setStart(node, node.textContent.length);
+			range.collapse(true);
+			const selection = window.getSelection();
+			selection.removeAllRanges();
+			selection.addRange(range);
+			document.dispatchEvent(new Event("selectionchange"));
+		});
 		await page.keyboard.insertText(text);
 	}
 
@@ -134,6 +148,8 @@ test.describe.serial("the local editor with outside file changes", () => {
 		await expect.poll(() => disk("disk-recover"), { timeout: 20_000 }).toContain("Third paragraph. Unsaved recovery words.");
 		expect(await disk("disk-recover")).toContain("Disk changed meanwhile.");
 		await expect(body(next)).toContainText("Unsaved recovery words.");
+		// Recovering writing leaves frontmatter the writer never touched alone.
+		expect(await disk("disk-recover")).not.toContain("description:");
 	});
 
 	test("typed MDX punctuation saves as prose and reopens", async ({ page }) => {

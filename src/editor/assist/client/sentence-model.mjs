@@ -35,7 +35,8 @@ function textPieces(node, { skipNestedLists = false } = {}) {
 	let position = 0;
 	function visit(current, top = false, linked = false, inheritedLink = null) {
 		const kind = type(current);
-		if (kind === "protected-source" || kind === "code" || kind === "codeblock") return;
+		// A citation's inline text ("Lee, 2025") is a reference, not prose to analyse.
+		if (kind === "protected-source" || kind === "academic-reference" || kind === "code" || kind === "codeblock") return;
 		if (!top && kind === "writing-jsx") {
 			if (componentName(current) === "Footnote") footnotes.push(position);
 			return;

@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MDXEditor } from "@mdxeditor/editor";
 import "@mdxeditor/editor/style.css";
 import { createEditorAdapter } from "./mdx-adapter/editor-adapter.mjs";
 import { createRecoveryAdapter } from "./mdx-adapter/recovery-adapter.mjs";
 import { RenderedRegionContext } from "./mdx-adapter/protected-node.mjs";
+import { AcademicLookupContext } from "./mdx-adapter/academic-reference-plugin.mjs";
 import { createEditorSession } from "./session.mjs";
 import { createSourceDocument } from "../source/document.mjs";
 import { mergeSources } from "../source/merge.mjs";
@@ -13,24 +14,38 @@ import { createExportScheduler } from "./export-scheduler.mjs";
 import { sourceForBrowserBackup } from "./backup-source.mjs";
 import { EditorDock, MountFailureDock } from "./editor-dock.mjs";
 import { useWritingMarkers } from "./marker-jump.mjs";
+import { ReadingMetrics } from "./ReadingMetrics.mjs";
+import { readFrontmatterValues, withMetadataPatch } from "../source/frontmatter.mjs";
+import { DRAWER_FIELDS, applyRecoveredFields, createFieldChanger } from "./frontmatter-fields.mjs";
+import { mountTalkSlides } from "./talk-slides.mjs";
 import { createDocumentLock } from "./document-lock.mjs";
 import { LockNotice, useLockState } from "./LockNotice.mjs";
 import { useAssistWorkspace } from "../assist/client/useAssistWorkspace.mjs";
 import "tippy.js/dist/tippy.css";
 import "../../components/mdx/tooltip-theme.css";
 import "./writing-editor.css";
+import "./academic-reference.css";
 import "../assist/client/assist.css";
 import "../assist/client/word-finder.css";
 
+/** Make a title or description editable in place. Returns a function that undoes it. */
 function plainTextField(element, label, onChange) {
+	const keydown = (event) => {
+		if (event.key === "Enter") event.preventDefault();
+	};
+	const input = () => onChange(element.innerText);
 	element.contentEditable = "plaintext-only";
 	element.setAttribute("role", "textbox");
 	element.setAttribute("aria-label", label);
 	element.setAttribute("spellcheck", "true");
-	element.addEventListener("keydown", (event) => {
-		if (event.key === "Enter") event.preventDefault();
-	});
-	element.addEventListener("input", () => onChange(element.innerText));
+	element.addEventListener("keydown", keydown);
+	element.addEventListener("input", input);
+	return () => {
+		element.removeEventListener("keydown", keydown);
+		element.removeEventListener("input", input);
+		element.removeAttribute("contenteditable");
+		for (const name of ["role", "aria-label", "spellcheck"]) element.removeAttribute(name);
+	};
 }
 
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
@@ -41,7 +56,7 @@ function parses(source) {
 	catch { return false; }
 }
 
-function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock }) {
+function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock, control }) {
 	const editorRef = useRef(null);
 	const [adapterState, setAdapterState] = useState({ adapter: initialAdapter, key: "initial" });
 	const adapter = adapterState.adapter;
@@ -83,6 +98,14 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 			writerId,
 			autosaveIdleMs: boot.autosaveIdleMs,
 			onState: setView,
+			// Metadata patches are relative to the last saved file. Once a save lands,
+			// re-export, so a field toggled back during the save is patched against
+			// the new file rather than the one before it.
+			onAcknowledged() {
+				const live = sessionRef.current?.snapshot();
+				if (!live || live.conversionError || live.composing) return;
+				if (Object.keys(metadata).length) changed();
+			},
 			async save(request) {
 				const submittedAdapter = adapterRef.current;
 				const result = await transportRef.current.save(request);
@@ -94,6 +117,24 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 	const session = sessionRef.current;
 	const state = view ?? session.snapshot();
 	const markers = useWritingMarkers(state.source);
+	// Re-render when a drawer field changes; the patch itself lives in `metadata`.
+	const [, setMetadataVersion] = useState(0);
+	const savedValues = useMemo(() => readFrontmatterValues(state.baseSource ?? boot.document.source),
+		[state.baseSource]);
+	const frontmatterValues = withMetadataPatch(savedValues,
+		Object.fromEntries(DRAWER_FIELDS.filter((key) => Object.hasOwn(metadata, key)).map((key) => [key, metadata[key]])));
+	// Only the tab holding the write lock may change fields; the drawer sits
+	// outside the article, so `inert` on the writing doesn't cover it.
+	const writableRef = useRef(false);
+	const changeFieldRef = useRef(null);
+	changeFieldRef.current ??= createFieldChanger({ metadata, canWrite: () => writableRef.current,
+		onChanged: () => {
+			setMetadataVersion((version) => version + 1);
+			// A discrete change: export now (marking the document unsaved) rather than at the next idle slot.
+			window.dispatchEvent(new Event("local-editor-metadata-change"));
+			flushExport();
+		} });
+	const changeField = changeFieldRef.current;
 	function browserCopy(copy) {
 		// Discarded records carry their own metadata; only the live snapshot gets
 		// edits still present in the title and description fields.
@@ -151,13 +192,17 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 		};
 		const hidden = () => { if (document.visibilityState === "hidden") saveNow(); };
 		// Edits typed inside the autosave window would otherwise die with the tab.
-		const pageHide = (event) => {
+		const leave = ({ persisted = false } = {}) => {
 			if (!session.snapshot().dirty) return;
 			changed(true);
 			if (!session.prepareToLeave()) return;
-			const request = event.persisted ? null : session.leaveRequest();
+			const request = persisted ? null : session.leaveRequest();
 			if (request) transportRef.current.saveOnLeave(request);
 		};
+		const pageHide = (event) => leave({ persisted: event.persisted });
+		// The route's teardown saves the same way before it unmounts this editor,
+		// whichever of the two pagehide listeners runs first.
+		if (control) control.leave = () => leave();
 		const beforeUnload = (event) => {
 			if (!session.snapshot().dirty && !session.snapshot().inFlight) return;
 			// Capture composition and metadata before checking the actual persisted
@@ -203,6 +248,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 		};
 		window.addEventListener("storage", storageChanged);
 		return () => {
+			if (control?.leave) control.leave = null;
 			transportRef.current.stopObserving();
 			window.removeEventListener("local-editor-metadata-change", metadataChanged);
 			window.removeEventListener("local-editor-protected-edit", blockedProtectedEdit);
@@ -248,7 +294,8 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 		await keepInHistory(browserCopy(session.snapshot()), "pre-restore");
 		try {
 			const recoveredAdapter = createRecoveryAdapter({ candidate,
-				originalSource: boot.document.source, originalRegistry: originalRegistry.current });
+				originalSource: boot.document.source, originalRegistry: originalRegistry.current,
+				academicImport: boot.document.academicImport ?? null });
 			const recovered = { ...createSourceDocument(candidate.source).metadata, ...candidate.metadataPatch };
 			session.restoreRecovery(candidate);
 			setDiscarded(session.discardedCopies());
@@ -258,6 +305,8 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 				const field = document.querySelector(selector);
 				if (field) field.textContent = metadata[key];
 			}
+			// Patches equal to the file's own values are no-ops, so restating every field is safe.
+			applyRecoveredFields(metadata, recovered);
 			const key = crypto.randomUUID();
 			pendingRecoveryKey.current = key;
 			setAdapterState({ adapter: recoveredAdapter, key });
@@ -318,6 +367,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 	}, []);
 	useEffect(() => {
 		const writable = lockState.mode === "owner";
+		writableRef.current = writable;
 		lockWriting(!writable);
 		if (writable) transportRef.current.startObserving();
 		else transportRef.current.stopObserving();
@@ -438,13 +488,30 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 
 	return React.createElement(RenderedRegionContext.Provider, { value: adapter.registry },
 		React.createElement(LockNotice, { state: lockState, onTakeOver: () => lock.takeOver(() => location.reload()) }),
+		React.createElement(ReadingMetrics, { source: state.source }),
 		React.createElement(EditorDock, { previewUrl: boot.document.previewUrl, state: dockState, recovery, discarded,
 			protectedWarning, onRestoreRecovery: restoreRecovery, markers,
+			markerActions: lockState.mode === "owner" ? {
+				resolve: (item) => adapterRef.current.markers.resolve(item),
+				toFootnote: (item) => adapterRef.current.markers.toFootnote(item),
+				addUrl: (item) => adapterRef.current.markers.addUrl(item),
+				undo: () => adapterRef.current.markers.undo(),
+				findSources: assist.findSourcesForMarker ? (item) => assist.findSourcesForMarker(item, {
+					onInserted: () => adapterRef.current.markers.resolve(item),
+				}) : null,
+			} : null,
 			...assist.dock,
 			checkpointProps: {
 				commit: (message) => transportRef.current.checkpoint(message),
 				flush: flushBeforeCheckpoint,
 				defaultMessage: () => `Checkpoint: ${metadata.title || document.querySelector(".title-container h1")?.textContent?.trim() || boot.documentId}`,
+			},
+			frontmatterProps: {
+				values: frontmatterValues,
+				collection: boot.collection,
+				knownTopics: boot.topics ?? [],
+				onChange: changeField,
+				readOnly: lockState.mode !== "owner",
 			},
 			historyProps: {
 				history: transportRef.current.history,
@@ -458,6 +525,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 			}, onAcceptDisk: acceptDisk, onKeepMine: keepMine, onRetry: () => session.retry(),
 			sourceForBackup: browserCopy,
 			onBackupPrepared: (source) => { externalBackupRef.current = source; } }),
+		React.createElement(AcademicLookupContext.Provider, { value: assist.academicLookup },
 		React.createElement(MDXEditor, {
 			key: adapterState.key,
 			ref: editorRef,
@@ -475,11 +543,11 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 				engineSnapshot: editorRef.current?.getMarkdown(), metadataPatch: metadata, error: failure,
 			}),
 		}),
-		assist.surface,
+		assist.surface),
 	);
 }
 
-/** Mount the real adapter into the original Astro article after preserving its DOM. */
+/** Mount the real adapter into the original Astro article after preserving its DOM. Returns a cleanup for the page-level listeners it adds. */
 export function mountWritingEditor() {
 	const bootElement = document.getElementById("local-editor-bootstrap");
 	const original = document.querySelector("#local-editor-original .prose-wrapper");
@@ -487,7 +555,8 @@ export function mountWritingEditor() {
 	const boot = JSON.parse(bootElement.textContent);
 	let adapter;
 	try {
-		adapter = createEditorAdapter({ source: boot.document.source, renderedRoot: original });
+		adapter = createEditorAdapter({ source: boot.document.source, renderedRoot: original,
+			academicImport: boot.document.academicImport ?? null });
 	} catch (failure) {
 		const dockHost = document.createElement("div");
 		dockHost.id = "local-editor-dock-fallback";
@@ -500,6 +569,7 @@ export function mountWritingEditor() {
 	const metadata = {};
 	const title = document.querySelector(".title-container h1");
 	let description = document.querySelector(".title-container p");
+	let addedDescription = null;
 	if (!description) {
 		const titleContainer = document.querySelector(".title-container");
 		if (titleContainer) {
@@ -508,21 +578,31 @@ export function mountWritingEditor() {
 			description.dataset.placeholder = "Add a description";
 			description.setAttribute("aria-placeholder", "Add a description");
 			titleContainer.append(description);
+			addedDescription = description;
 		}
 	}
 	const onMetadata = (key) => (value) => { metadata[key] = value; window.dispatchEvent(new Event("local-editor-metadata-change")); };
-	if (title) plainTextField(title, "Title", onMetadata("title"));
-	if (description) plainTextField(description, "Description", onMetadata("description"));
+	const fieldCleanups = [];
+	if (title) fieldCleanups.push(plainTextField(title, "Title", onMetadata("title")));
+	if (description) fieldCleanups.push(plainTextField(description, "Description", onMetadata("description")));
 	const staging = document.createElement("div");
 	staging.hidden = true;
 	staging.id = "local-editor-staging";
 	while (original.firstChild) staging.append(original.firstChild);
 	document.body.append(staging);
+	// Only scrollytalks get slide labels and caret-to-slide sync.
+	const unmountTalkSlides = staging.querySelector(".scrolly-section [data-slide]") ? mountTalkSlides(original) : null;
 	// Claim the document before the editor appears, so a second tab is never briefly writable.
 	const lock = createDocumentLock({ worktreeId: boot.document.worktreeId, documentId: boot.documentId });
-	void lock.start().then(() => createRoot(original).render(React.createElement(WritingEditor, {
-		article: original, adapter, boot, metadata, lock,
-	})));
+	const control = { leave: null };
+	let root = null;
+	let disposed = false;
+	void lock.start().then(() => {
+		// Torn down while the lock was still being claimed: never mount, and let the lock go.
+		if (disposed) { lock.dispose(); return; }
+		root = createRoot(original);
+		root.render(React.createElement(WritingEditor, { article: original, adapter, boot, metadata, lock, control }));
+	});
 	const body = () => original.querySelector('[contenteditable="true"], [contenteditable="plaintext-only"]');
 	const observer = new MutationObserver(() => {
 		const element = body();
@@ -534,4 +614,22 @@ export function mountWritingEditor() {
 		}
 	});
 	observer.observe(original, { childList: true, subtree: true });
+	return function unmount() {
+		if (disposed) return;
+		disposed = true;
+		// Save (or keep a browser copy of) unsaved writing first: unmounting
+		// removes the editor's own pagehide save.
+		try { control.leave?.(); } catch (failure) { console.error(failure); }
+		observer.disconnect();
+		unmountTalkSlides?.();
+		// Unmounting runs the editor's cleanups (its session, its lock), but only once
+		// React has committed: a render still scheduled when this runs installed none.
+		// So release the lock here too; dispose() is safe to call more than once.
+		root?.unmount();
+		root = null;
+		lock.dispose();
+		staging.remove();
+		for (const cleanup of fieldCleanups) cleanup();
+		addedDescription?.remove();
+	};
 }

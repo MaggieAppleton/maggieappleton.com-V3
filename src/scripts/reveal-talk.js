@@ -11,6 +11,9 @@ export function setupRevealTalk(section) {
   let states = [];
   let active = -1;
   let pending = 0;
+  // The local editor pins the slide whose transcript holds the caret, so the
+  // frame shows what is being written even when that block is off-centre.
+  let pinned = -1;
   let ready = false;
   const send = () => {
     if (!ready || active < 0) return;
@@ -33,12 +36,14 @@ export function setupRevealTalk(section) {
     }
     if (!steps.length) return;
     let next = 0;
-    steps.forEach((step, index) => {
+    if (pinned >= 0) next = pinned;
+    else steps.forEach((step, index) => {
       if (step.getBoundingClientRect().top <= innerHeight * 0.5) next = index;
     });
     if (next === active) return;
     active = next;
     section.toggleAttribute('data-first-slide', next === 0);
+    section.dispatchEvent(new CustomEvent('talk:active', { detail: { step: steps[active] } }));
     send();
   };
   const schedule = () => { if (!pending) pending = requestAnimationFrame(update); };
@@ -49,12 +54,18 @@ export function setupRevealTalk(section) {
     update();
     send();
   };
+  const pin = event => {
+    pinned = steps.indexOf(event.detail?.step);
+    schedule();
+  };
+  section.addEventListener('talk:pin', pin);
   window.addEventListener('message', message);
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', schedule);
   frame.contentWindow?.postMessage({ type: 'talk:connect' }, location.origin);
   update();
   document.addEventListener('astro:before-swap', () => {
+    section.removeEventListener('talk:pin', pin);
     window.removeEventListener('message', message);
     window.removeEventListener('scroll', schedule);
     window.removeEventListener('resize', schedule);

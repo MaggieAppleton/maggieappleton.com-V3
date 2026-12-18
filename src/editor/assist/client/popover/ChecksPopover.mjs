@@ -71,7 +71,8 @@ export function ChecksHover({ annotation, generated, onSelect }) {
 }
 
 export function ChecksPopover({ pinned, generated, fallbackFocus, onClose, onDismiss, onApply, chat,
-	canApply = false, canApplyBlock = false, citation, onFindSources, onInsertCitation, onRetryCitation }) {
+	canApply = false, canApplyBlock = false, citation, onFindSources, onInsertCitation, onInsertAcademicReference,
+	onRetryCitation, onMarkerRemoval }) {
 	const annotation = pinned.annotation;
 	const detail = checkDetails(annotation.kind, annotation.data?.direction);
 	const suggestions = annotation.kind === "hedging" ? generated?.rewrites ?? [] : generated?.suggestions ?? [];
@@ -91,7 +92,8 @@ export function ChecksPopover({ pinned, generated, fallbackFocus, onClose, onDis
 		applyValue: canApplySuggestion ? selectedValue : null, onApply: canApplySuggestion || chatCanApply ? onApply : undefined, chat,
 		popoverWidth: annotation.kind === "citation" && citation ? 440 : 340,
 		useChatRewrite: !canApplySuggestion && chatCanApply },
-		annotation.kind === "citation" && citation && React.createElement(CitationPopover, { citation, onFindSources, onInsertCitation, onRetryCitation }),
+		annotation.kind === "citation" && citation && React.createElement(CitationPopover, { citation, onFindSources, onInsertCitation,
+			onInsertAcademicReference, onRetryCitation, onMarkerRemoval }),
 		!generated && annotation.kind !== "citation" && React.createElement("div", { className: "wa-check-shimmer", "aria-label": "Loading preview" }),
 		generated?.error && React.createElement("p", { className: "wa-check-error" }, "Suggestions unavailable."),
 		annotation.kind !== "citation" && annotation.kind !== "cliche" && reason(annotation, generated)

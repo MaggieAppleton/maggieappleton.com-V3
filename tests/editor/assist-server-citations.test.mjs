@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";
 
-import { createCitationService, fetchCitationPage, publicCitationUrl } from "../../src/editor/assist/server/citations.mjs";
+import {
+	academicLookupUrl, academicMetadata, arxivMetadata, createCitationService, crossrefMetadata, fetchCitationPage,
+	fetchCitationResource, ipv6Groups, lookupAcademicMetadata, publicCitationUrl, pubmedMetadata, structuredMetadataRequest,
+} from "../../src/editor/assist/server/citations.mjs";
 import { ALL, citationGenerationRequest, citationSearchRequest, discoveryUrls } from "../../src/editor/assist/routes/citations.js";
 
 const sentence = "In 2020, the town had 4,000 residents, and its river flooded twice.";
@@ -154,4 +157,221 @@ test("citation route applies local auth and rejects unknown actions before conta
 		if (previousToken == null) delete process.env.LOCAL_WRITING_EDITOR_TOKEN;
 		else process.env.LOCAL_WRITING_EDITOR_TOKEN = previousToken;
 	}
+});
+
+const scholarHtml = `<html><head><title>Models of sustained attention - ScienceDirect</title>
+<meta name="citation_title" content="Models of sustained attention">
+<meta name="citation_author" content="Esterman, Michael">
+<meta name="citation_author" content="Rothlein, David">
+<meta name="citation_publication_date" content="2019/10/01">
+<meta name="citation_doi" content="10.1016/j.copsyc.2019.03.005">
+<meta name="citation_journal_title" content="Current Opinion in Psychology">
+<meta name="description" content="Sustained attention &amp; its &quot;fluctuations&quot; over time.">
+</head><body>Sustained attention fluctuates with arousal and motivation.</body></html>`;
+
+test("page metadata reads Highwire citation tags before Dublin Core, Open Graph and <title>", () => {
+	assert.deepEqual(academicMetadata(scholarHtml), {
+		title: "Models of sustained attention", authors: "Michael Esterman and David Rothlein",
+		authorList: ["Michael Esterman", "David Rothlein"], year: "2019",
+		abstract: 'Sustained attention & its "fluctuations" over time.', doi: "10.1016/j.copsyc.2019.03.005",
+		publisher: "Current Opinion in Psychology", scholarly: true,
+	});
+	const dublin = academicMetadata(`<title>Ignored</title><meta name="DC.title" content="Dublin title">
+		<meta name="DC.creator" content="Ada Lovelace"><meta name="DC.creator" content="Charles Babbage">
+		<meta name="DC.date" content="1843-09-01"><meta property="og:description" content="Notes on the engine.">`);
+	assert.equal(dublin.title, "Dublin title");
+	assert.equal(dublin.authors, "Ada Lovelace and Charles Babbage");
+	assert.equal(dublin.year, "1843");
+	assert.equal(dublin.abstract, "Notes on the engine.");
+	assert.equal(dublin.scholarly, true);
+	const blog = academicMetadata(`<title>A blog post</title><meta property="og:title" content="Blog title">
+		<meta name="author" content="Some Writer"><meta property="article:published_time" content="2024-05-01T10:00:00Z">`);
+	assert.deepEqual([blog.title, blog.authors, blog.year, blog.scholarly], ["Blog title", "Some Writer", "2024", false]);
+	assert.equal(academicMetadata(`<title>Only a &amp; title</title>`).title, "Only a & title");
+});
+
+test("structured APIs are chosen for DOI, arXiv, PubMed and Semantic Scholar links only", () => {
+	const request = (url) => structuredMetadataRequest(url);
+	assert.equal(request("https://doi.org/10.1016/j.copsyc.2019.03.005").url,
+		"https://api.crossref.org/works/10.1016%2Fj.copsyc.2019.03.005");
+	assert.equal(request("https://www.pnas.org/doi/10.1073/pnas.1102001108").provider, "crossref");
+	assert.equal(request("https://arxiv.org/abs/2404.04516v2").url, "https://export.arxiv.org/api/query?id_list=2404.04516");
+	assert.equal(request("https://arxiv.org/pdf/2404.04516.pdf").provider, "arxiv");
+	assert.equal(request("https://pubmed.ncbi.nlm.nih.gov/18310375/").url,
+		"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id=18310375");
+	assert.equal(request("https://www.semanticscholar.org/paper/Benefits-A/cc9eca306e813fd0bd2f0e3fc3da283c069aa0f9").provider,
+		"semanticscholar");
+	assert.equal(request("https://example.com/blog/post"), null);
+	assert.equal(request("http://127.0.0.1/doi/10.1000/x"), null, "local hosts never reach a structured API");
+	assert.equal(academicLookupUrl("10.1016/j.copsyc.2019.03.005").href, "https://doi.org/10.1016/j.copsyc.2019.03.005");
+	assert.equal(academicLookupUrl("doi:10.1073/pnas.1102001108").href, "https://doi.org/10.1073/pnas.1102001108");
+	assert.equal(academicLookupUrl("http://localhost/paper"), null);
+});
+
+test("Crossref, arXiv and PubMed responses become clean bibliographic metadata", () => {
+	const crossref = crossrefMetadata(JSON.stringify({ message: {
+		title: ["Models of <i>sustained</i> attention"], author: [{ given: "Michael", family: "Esterman" }, { given: "David", family: "Rothlein" }],
+		issued: { "date-parts": [[2019, 10]] }, abstract: "<jats:p>Sustained attention is fundamental.</jats:p>",
+		DOI: "10.1016/j.copsyc.2019.03.005", "container-title": ["Current Opinion in Psychology"],
+	} }));
+	assert.deepEqual([crossref.title, crossref.authors, crossref.year, crossref.abstract],
+		["Models of sustained attention", "Michael Esterman and David Rothlein", "2019", "Sustained attention is fundamental."]);
+	const arxiv = arxivMetadata(`<feed><entry><title>Language Models as Critical Thinking Tools:
+		A Case Study of Philosophers</title><published>2024-04-06T00:00:00Z</published>
+		<summary>Current work in language models helps us speed up thinking.</summary>
+		<author><name>Andre Ye</name></author><author><name>Jared Moore</name></author></entry></feed>`);
+	assert.deepEqual([arxiv.title, arxiv.authors, arxiv.year],
+		["Language Models as Critical Thinking Tools: A Case Study of Philosophers", "Andre Ye and Jared Moore", "2024"]);
+	const pubmed = pubmedMetadata(`<PubmedArticleSet><PubmedArticle><Article><Journal><Title>Obstetrics and gynecology</Title>
+		<JournalIssue><PubDate><Year>2008</Year></PubDate></JournalIssue></Journal>
+		<ArticleTitle>Miscarriage risk for asymptomatic women after a normal first-trimester prenatal visit.</ArticleTitle>
+		<Abstract><AbstractText Label="OBJECTIVE">To estimate the risk.</AbstractText><AbstractText>Methods follow.</AbstractText></Abstract>
+		<AuthorList><Author><LastName>Tong</LastName><ForeName>Stephen</ForeName></Author><Author><LastName>Kaur</LastName><ForeName>Anupinder</ForeName></Author>
+		<Author><LastName>Walker</LastName><ForeName>Susan P</ForeName></Author><Author><LastName>Bryant</LastName><ForeName>Valerie</ForeName></Author>
+		<Author><LastName>Onwude</LastName><ForeName>Joseph L</ForeName></Author></AuthorList></Article></PubmedArticle></PubmedArticleSet>`);
+	assert.deepEqual([pubmed.title, pubmed.authors, pubmed.year, pubmed.abstract], [
+		"Miscarriage risk for asymptomatic women after a normal first-trimester prenatal visit",
+		"Stephen Tong, Anupinder Kaur, et al.", "2008", "To estimate the risk. Methods follow."]);
+});
+
+test("metadata lookup prefers structured APIs, fills gaps from page tags, and reports missing papers", async () => {
+	const requested = [];
+	const fetchResource = async (url, { kind }) => {
+		requested.push([kind, url]);
+		if (url.startsWith("https://api.crossref.org/")) return { body: JSON.stringify({ message: {
+			title: ["Models of sustained attention"], author: [{ given: "Michael", family: "Esterman" }],
+			issued: { "date-parts": [[2019]] } } }) };
+		if (url.startsWith("https://doi.org/")) return { html: scholarHtml };
+		throw new Error("Unexpected");
+	};
+	const result = await lookupAcademicMetadata("10.1016/j.copsyc.2019.03.005", { fetchResource });
+	assert.equal(result.url, "https://doi.org/10.1016/j.copsyc.2019.03.005");
+	assert.equal(result.authors, "Michael Esterman");
+	assert.equal(result.abstract, 'Sustained attention & its "fluctuations" over time.', "the page supplies the missing abstract");
+	assert.deepEqual(requested.map(([kind]) => kind), ["json", "html"]);
+	await assert.rejects(lookupAcademicMetadata("http://10.0.0.1/paper", { fetchResource }), /DOI or public paper URL/);
+	await assert.rejects(lookupAcademicMetadata("https://example.com/empty", {
+		fetchResource: async () => ({ html: "<p>nothing</p>" }) }), /No paper details/);
+});
+
+test("found sources carry academic metadata for the Academic Reference form", async () => {
+	const service = createCitationService({
+		generate: async () => ({ match: "supported", passage: "Sustained attention fluctuates with arousal and motivation." }),
+		search: async () => ["https://www.sciencedirect.com/science/article/pii/S2352250X18302227"],
+		fetchPage: async (url) => ({ html: scholarHtml, url }),
+	});
+	const { sources: [source] } = await service.findSources({ claim: "attention fluctuates", sourceType: "review" });
+	assert.deepEqual(source.academic, { title: "Models of sustained attention", authors: "Michael Esterman and David Rothlein",
+		authorList: ["Michael Esterman", "David Rothlein"], year: "2019",
+		abstract: 'Sustained attention & its "fluctuations" over time.', doi: "10.1016/j.copsyc.2019.03.005", scholarly: true });
+});
+
+test("resource fetches keep the SSRF guards and check the expected content type", async () => {
+	await assert.rejects(fetchCitationResource("http://127.0.0.1/api", { kind: "json" }), /public source URL/);
+	await assert.rejects(fetchCitationResource("https://api.example/x", { kind: "json",
+		resolveHost: async () => [{ address: "10.0.0.2", family: 4 }] }), /outside the public internet/);
+	const get = (_url, options, onResponse) => {
+		const request = new EventEmitter();
+		setImmediate(() => {
+			const response = new EventEmitter();
+			Object.assign(response, { statusCode: 200, headers: { "content-type": "application/json; charset=utf-8" }, resume() {} });
+			onResponse(response);
+			response.emit("data", Buffer.from('{"ok":true}'));
+			response.emit("end");
+		});
+		// The pinned lookup answers Node's all-addresses form too.
+		options.lookup("api.example", { all: true }, (error, addresses) => {
+			assert.equal(error, null);
+			assert.deepEqual(addresses, [{ address: "1.1.1.1", family: 4 }]);
+		});
+		return request;
+	};
+	const resolveHost = async () => [{ address: "1.1.1.1", family: 4 }];
+	assert.deepEqual(await fetchCitationResource("https://api.example/x", { kind: "json", resolveHost, get }),
+		{ body: '{"ok":true}', url: "https://api.example/x" });
+	await assert.rejects(fetchCitationResource("https://api.example/x", { kind: "html", resolveHost, get }), /not a public HTML page/);
+});
+
+test("IPv6 sources must be global unicast outside the special-use blocks", async () => {
+	assert.deepEqual(ipv6Groups("2001:db8::1"), [0x2001, 0xdb8, 0, 0, 0, 0, 0, 1]);
+	assert.deepEqual(ipv6Groups("::ffff:10.0.0.1"), [0, 0, 0, 0, 0, 0xffff, 0x0a00, 1]);
+	assert.equal(ipv6Groups("1::2::3"), null);
+	assert.equal(ipv6Groups("2001:db8:0:0:0:0:0:0:1"), null);
+	const blocked = ["2001::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:2::1", "2001:2:0:ffff::1",
+		"2001:10::1", "2001:1f::1", "2001:20::1", "2001:2f:ffff::1", "2001:db8::1", "2001:0db8:85a3::8a2e:370:7334",
+		"2002:0a00:0001::1", "2002::1", "3fff::1", "3fff:0fff::1", "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1"];
+	for (const address of blocked) {
+		assert.equal(publicCitationUrl(`https://[${address}]/x`), null, address);
+		await assert.rejects(fetchCitationResource("https://paper.example/x", {
+			resolveHost: async () => [{ address, family: 6 }] }), /outside the public internet/, address);
+	}
+	for (const address of ["2606:4700:4700::1111", "2a00:1450:4009:81f::200e", "2001:4860:4860::8888", "3fff:1000::1"]) {
+		assert.ok(publicCitationUrl(`https://[${address}]/x`), address);
+	}
+});
+
+function stalledGet({ headers = false } = {}) {
+	const destroyed = [];
+	const get = (_url, options, onResponse) => {
+		const request = new EventEmitter();
+		request.destroy = () => destroyed.push("request");
+		if (headers) setImmediate(() => {
+			const response = new EventEmitter();
+			Object.assign(response, { statusCode: 200, headers: { "content-type": "text/html" }, resume() {},
+				destroy() { destroyed.push("response"); } });
+			onResponse(response);
+			response.emit("data", Buffer.from("<html>partial"));
+			// …and the body never finishes.
+		});
+		return request;
+	};
+	return { get, destroyed };
+}
+
+test("one deadline covers DNS, headers and a body that never finishes", async () => {
+	const resolveHost = async () => [{ address: "1.1.1.1", family: 4 }];
+	await assert.rejects(fetchCitationResource("https://slow-dns.example/x", {
+		deadlineMs: 30, resolveHost: () => new Promise(() => {}) }), /timed out/);
+	const silent = stalledGet();
+	await assert.rejects(fetchCitationResource("https://slow.example/x", { deadlineMs: 30, resolveHost, get: silent.get }), /timed out/);
+	assert.deepEqual(silent.destroyed, ["request"]);
+	const trickle = stalledGet({ headers: true });
+	await assert.rejects(fetchCitationResource("https://slow.example/x", { deadlineMs: 50, resolveHost, get: trickle.get }), /timed out/);
+	assert.deepEqual(trickle.destroyed.sort(), ["request", "response"]);
+	// The caller's own abort still wins before the deadline.
+	const controller = new AbortController();
+	const pending = fetchCitationResource("https://slow.example/x", { signal: controller.signal, deadlineMs: 5_000,
+		resolveHost, get: stalledGet().get });
+	setTimeout(() => controller.abort(new Error("Caller cancelled")), 10);
+	await assert.rejects(pending, /Caller cancelled/);
+});
+
+test("rejected and redirect responses are destroyed, not drained past the deadline", async () => {
+	const resolveHost = async () => [{ address: "1.1.1.1", family: 4 }];
+	function trickling(statusCode, headers) {
+		const destroyed = [];
+		const get = (url, _options, onResponse) => {
+			const request = new EventEmitter();
+			request.destroy = () => destroyed.push(`request ${url.pathname}`);
+			setImmediate(() => {
+				const response = new EventEmitter();
+				Object.assign(response, { statusCode: url.pathname === "/final" ? 200 : statusCode,
+					headers: url.pathname === "/final" ? { "content-type": "text/html" } : headers,
+					resume() { destroyed.push("resumed"); }, destroy() { destroyed.push(`response ${url.pathname}`); } });
+				onResponse(response);
+				if (url.pathname === "/final") { response.emit("data", Buffer.from("<p>ok</p>")); response.emit("end"); }
+			});
+			return request;
+		};
+		return { get, destroyed };
+	}
+	for (const [statusCode, headers] of [[404, { "content-type": "text/html" }], [200, { "content-type": "application/pdf" }]]) {
+		const { get, destroyed } = trickling(statusCode, headers);
+		await assert.rejects(fetchCitationResource("https://paper.example/start", { resolveHost, get }));
+		assert.deepEqual(destroyed, ["response /start"], `${statusCode} ${headers["content-type"]}`);
+	}
+	const redirect = trickling(302, { location: "/final" });
+	assert.deepEqual(await fetchCitationResource("https://paper.example/start", { resolveHost, get: redirect.get }),
+		{ html: "<p>ok</p>", url: "https://paper.example/final" });
+	assert.deepEqual(redirect.destroyed, ["response /start"]);
 });

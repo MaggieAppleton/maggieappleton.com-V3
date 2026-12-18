@@ -47,6 +47,7 @@ test.describe.serial("Writing Assist margin checks", () => {
 	let server;
 	let slug;
 	let syntheticSlug;
+	let growingSlug;
 	let source;
 	const dismissals = [];
 
@@ -55,6 +56,7 @@ test.describe.serial("Writing Assist margin checks", () => {
 		fixture = await createFixtureProject({ name: "writing-assist-margin-checks" });
 		slug = `assist-checks-${randomUUID().slice(0, 8)}`;
 		syntheticSlug = `assist-calibration-${randomUUID().slice(0, 8)}`;
+		growingSlug = `assist-growing-${randomUUID().slice(0, 8)}`;
 		source = `---
 title: Assist margin checks
 startDate: 2026-09-26
@@ -73,6 +75,9 @@ ${sentences.objection}
 ${sentences.mixed}
 `;
 		await fixture.write(`src/content/notes/${slug}.mdx`, source);
+		// Typing autosaves; a separate note keeps that write from making Astro
+		// recompile the shared note while a later test is loading it.
+		await fixture.write(`src/content/notes/${growingSlug}.mdx`, source);
 		await fixture.write(`src/content/notes/${syntheticSlug}.mdx`, `---\ntitle: Invented calibration examples\nstartDate: 2026-09-26\nupdated: 2026-09-26\ntype: note\ngrowthStage: seedling\ndraft: true\n---\n\n${Object.values(synthetic).join("\n\n")}\n`);
 		server = await startFixtureServer(fixture.root, { timeout: 120_000 });
 	});
@@ -334,7 +339,7 @@ ${sentences.mixed}
 
 	test("a pinned note follows its marker when earlier text grows", async ({ page }) => {
 		await mockChecks(page, { dismissals });
-		await page.goto(`${server.origin}/_editor?documentId=notes:${slug}`);
+		await page.goto(`${server.origin}/_editor?documentId=notes:${growingSlug}`);
 		const marker = page.locator(".writing-assist-marker--objection");
 		await marker.click();
 		const dialog = page.getByRole("dialog", { name: "Likely objection" });
