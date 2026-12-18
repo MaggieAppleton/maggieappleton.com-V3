@@ -154,7 +154,7 @@ test.describe("TODO drawer actions target the marker they belong to", () => {
 		await expect(body).not.toContainText("Dogs bark often [citation:");
 		await expect(page.locator(".editor-body a", { hasText: "Dogs bark often" })).toHaveAttribute("href", source.url);
 		const file = await saved(page, docs.citations, `[Dogs bark often](${source.url})`);
-		expect(file).toMatch(/\[Dogs bark often\]\(https:\/\/research\.example\/dogs\)\\?\./u);
+		expect(file).toMatch(/(?<!\\)\[Dogs bark often\]\(https:\/\/research\.example\/dogs\)\\?\./u);
 		expect(markerText(file)).toContain("Cats sleep a lot [citation: are they really?].");
 
 		// Undo in the article brings the removed marker back.
