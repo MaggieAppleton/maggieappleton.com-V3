@@ -28,15 +28,24 @@ import "./academic-reference.css";
 import "../assist/client/assist.css";
 import "../assist/client/word-finder.css";
 
+/** Make a title or description editable in place. Returns a function that undoes it. */
 function plainTextField(element, label, onChange) {
+	const keydown = (event) => {
+		if (event.key === "Enter") event.preventDefault();
+	};
+	const input = () => onChange(element.innerText);
 	element.contentEditable = "plaintext-only";
 	element.setAttribute("role", "textbox");
 	element.setAttribute("aria-label", label);
 	element.setAttribute("spellcheck", "true");
-	element.addEventListener("keydown", (event) => {
-		if (event.key === "Enter") event.preventDefault();
-	});
-	element.addEventListener("input", () => onChange(element.innerText));
+	element.addEventListener("keydown", keydown);
+	element.addEventListener("input", input);
+	return () => {
+		element.removeEventListener("keydown", keydown);
+		element.removeEventListener("input", input);
+		element.removeAttribute("contenteditable");
+		for (const name of ["role", "aria-label", "spellcheck"]) element.removeAttribute(name);
+	};
 }
 
 const scrollKey = (documentId) => `local-writing-editor:scroll:${documentId}`;
@@ -47,7 +56,7 @@ function parses(source) {
 	catch { return false; }
 }
 
-function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock }) {
+function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock, control }) {
 	const editorRef = useRef(null);
 	const [adapterState, setAdapterState] = useState({ adapter: initialAdapter, key: "initial" });
 	const adapter = adapterState.adapter;
@@ -183,13 +192,17 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 		};
 		const hidden = () => { if (document.visibilityState === "hidden") saveNow(); };
 		// Edits typed inside the autosave window would otherwise die with the tab.
-		const pageHide = (event) => {
+		const leave = ({ persisted = false } = {}) => {
 			if (!session.snapshot().dirty) return;
 			changed(true);
 			if (!session.prepareToLeave()) return;
-			const request = event.persisted ? null : session.leaveRequest();
+			const request = persisted ? null : session.leaveRequest();
 			if (request) transportRef.current.saveOnLeave(request);
 		};
+		const pageHide = (event) => leave({ persisted: event.persisted });
+		// The route's teardown saves the same way before it unmounts this editor,
+		// whichever of the two pagehide listeners runs first.
+		if (control) control.leave = () => leave();
 		const beforeUnload = (event) => {
 			if (!session.snapshot().dirty && !session.snapshot().inFlight) return;
 			// Capture composition and metadata before checking the actual persisted
@@ -235,6 +248,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock 
 		};
 		window.addEventListener("storage", storageChanged);
 		return () => {
+			if (control?.leave) control.leave = null;
 			transportRef.current.stopObserving();
 			window.removeEventListener("local-editor-metadata-change", metadataChanged);
 			window.removeEventListener("local-editor-protected-edit", blockedProtectedEdit);
@@ -546,6 +560,7 @@ export function mountWritingEditor() {
 	const metadata = {};
 	const title = document.querySelector(".title-container h1");
 	let description = document.querySelector(".title-container p");
+	let addedDescription = null;
 	if (!description) {
 		const titleContainer = document.querySelector(".title-container");
 		if (titleContainer) {
@@ -554,11 +569,13 @@ export function mountWritingEditor() {
 			description.dataset.placeholder = "Add a description";
 			description.setAttribute("aria-placeholder", "Add a description");
 			titleContainer.append(description);
+			addedDescription = description;
 		}
 	}
 	const onMetadata = (key) => (value) => { metadata[key] = value; window.dispatchEvent(new Event("local-editor-metadata-change")); };
-	if (title) plainTextField(title, "Title", onMetadata("title"));
-	if (description) plainTextField(description, "Description", onMetadata("description"));
+	const fieldCleanups = [];
+	if (title) fieldCleanups.push(plainTextField(title, "Title", onMetadata("title")));
+	if (description) fieldCleanups.push(plainTextField(description, "Description", onMetadata("description")));
 	const staging = document.createElement("div");
 	staging.hidden = true;
 	staging.id = "local-editor-staging";
@@ -568,9 +585,15 @@ export function mountWritingEditor() {
 	const unmountTalkSlides = staging.querySelector(".scrolly-section [data-slide]") ? mountTalkSlides(original) : null;
 	// Claim the document before the editor appears, so a second tab is never briefly writable.
 	const lock = createDocumentLock({ worktreeId: boot.document.worktreeId, documentId: boot.documentId });
-	void lock.start().then(() => createRoot(original).render(React.createElement(WritingEditor, {
-		article: original, adapter, boot, metadata, lock,
-	})));
+	const control = { leave: null };
+	let root = null;
+	let disposed = false;
+	void lock.start().then(() => {
+		// Torn down while the lock was still being claimed: never mount, and let the lock go.
+		if (disposed) { lock.dispose(); return; }
+		root = createRoot(original);
+		root.render(React.createElement(WritingEditor, { article: original, adapter, boot, metadata, lock, control }));
+	});
 	const body = () => original.querySelector('[contenteditable="true"], [contenteditable="plaintext-only"]');
 	const observer = new MutationObserver(() => {
 		const element = body();
@@ -583,7 +606,19 @@ export function mountWritingEditor() {
 	});
 	observer.observe(original, { childList: true, subtree: true });
 	return function unmount() {
+		if (disposed) return;
+		disposed = true;
+		// Save (or keep a browser copy of) unsaved writing first: unmounting
+		// removes the editor's own pagehide save.
+		try { control.leave?.(); } catch (failure) { console.error(failure); }
 		observer.disconnect();
 		unmountTalkSlides?.();
+		// Unmounting runs the editor's cleanups, which dispose its session and release the lock.
+		if (root) root.unmount();
+		else lock.dispose();
+		root = null;
+		staging.remove();
+		for (const cleanup of fieldCleanups) cleanup();
+		addedDescription?.remove();
 	};
 }

@@ -19,6 +19,7 @@ export function createDocumentLock({ worktreeId, documentId, locks = globalThis.
 	let handoff = async () => ({ ok: true });
 	let waiting = null;
 	let channel = null;
+	let disposed = false;
 
 	function set(next) {
 		state = { ...state, ...next };
@@ -26,7 +27,8 @@ export function createDocumentLock({ worktreeId, documentId, locks = globalThis.
 	}
 	function post(message) { try { channel?.postMessage({ ...message, from: id }); } catch { /* Tab closing. */ } }
 	function hold(lock, mode) {
-		if (!lock) return undefined;
+		// A lock granted after dispose() goes straight back, so the next tab isn't kept waiting.
+		if (!lock || disposed) return undefined;
 		set({ mode, error: null });
 		return new Promise((resolve) => { releaseHeld = resolve; });
 	}
@@ -94,6 +96,7 @@ export function createDocumentLock({ worktreeId, documentId, locks = globalThis.
 		subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 		get state() { return state; },
 		dispose() {
+			disposed = true;
 			waiting?.abort();
 			releaseHeld?.();
 			releaseHeld = null;
