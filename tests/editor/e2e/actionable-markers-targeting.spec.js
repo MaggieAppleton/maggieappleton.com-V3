@@ -88,8 +88,8 @@ test.describe("TODO drawer actions target the marker they belong to", () => {
 		await openEditor(page, docs.links);
 		const links = page.locator(".editor-body a", { hasText: "same words" });
 		await expect(links).toHaveCount(2);
-		await expect(links.nth(0)).toHaveAttribute("href", "");
 		await expect(links.nth(1)).toHaveAttribute("href", "https://example.com/second");
+		await expect(cards(await openDrawer(page), "emptyLink", "same words")).toHaveCount(1);
 	});
 
 	test("To footnote converts only the note it was clicked for, and Undo restores the marker", async ({ page }) => {
