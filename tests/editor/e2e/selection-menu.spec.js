@@ -278,7 +278,7 @@ test.describe("article selection menu", () => {
 		await expect(menu).toBeVisible();
 		await page.setViewportSize({ width: 180, height: 700 });
 		await expect(menu).toBeVisible();
-		const controlsReachable = await menu.evaluate((element) => {
+		await expect.poll(() => menu.evaluate((element) => {
 			const viewport = { width: window.innerWidth, height: window.innerHeight };
 			return [...element.querySelectorAll("button")].every((button) => {
 				const { left, right, top, bottom } = button.getBoundingClientRect();
@@ -287,8 +287,7 @@ test.describe("article selection menu", () => {
 				return left >= 0 && right <= viewport.width && top >= 0 && bottom <= viewport.height
 					&& button.contains(document.elementFromPoint(centerX, centerY));
 			});
-		});
-		expect(controlsReachable).toBe(true);
+		})).toBe(true);
 		await menu.getByRole("button", { name: "Heading 1" }).click();
 		await expect(page.locator(".editor-body > h1")).toHaveCount(1);
 	});
