@@ -325,6 +325,15 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
   const logPath = join(logDirectory, "fixture-server.log");
   const markerPath = `.editor-fixture-${randomUUID()}.txt`;
   const marker = randomUUID();
+  // Busy Macs can serve the static marker before the first editor compilation
+  // is ready. Opt in to a bounded browser warmup before functional assertions.
+  const coldStartMs = Number(process.env.EDITOR_FIXTURE_COLD_START_MS || 0);
+  const warmSlug = `editor-readiness-${randomUUID()}`;
+  if (coldStartMs > 0) {
+    const path = `src/content/notes/${warmSlug}.mdx`;
+    await writeFile(fixturePath(projectRoot, path), `---\ntitle: Editor readiness fixture\nstartDate: 2026-12-18\nupdated: 2026-12-18\ntype: note\ngrowthStage: seedling\ndraft: true\n---\n\nSynthetic readiness prose.\n`);
+    await writeManifest(projectRoot, (current) => ({ ...current, createdFiles: [...current.createdFiles, path] }));
+  }
   await mkdir(logDirectory, { recursive: true });
   await writeFile(fixturePath(projectRoot, join("public", markerPath)), marker);
   let output = await runFixtureCommand(projectRoot, process.execPath, ["src/scripts/generate-links.js"]);
@@ -343,6 +352,25 @@ export async function startFixtureServer(projectRoot, { timeout, port: requested
 
   try {
     await waitForReady(origin, markerPath, marker, child, timeout);
+    if (coldStartMs > 0) {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch({ headless: true });
+      try {
+        const page = await browser.newPage();
+        await page.routeWebSocket("**", (socket) => socket.close());
+        const deadline = Date.now() + coldStartMs;
+        while (true) {
+          try {
+            await page.goto(`${origin}/_editor?documentId=notes:${warmSlug}`, { waitUntil: "domcontentloaded", timeout: Math.min(30_000, coldStartMs) });
+            await page.getByRole("textbox", { name: "Article body" }).waitFor({ timeout: 10_000 });
+            break;
+          } catch (error) {
+            if (Date.now() >= deadline) throw error;
+            await delay(250);
+          }
+        }
+      } finally { await browser.close(); }
+    }
   } catch (error) {
     await stopFixtureServer(child, port);
     await writeFile(logPath, output);

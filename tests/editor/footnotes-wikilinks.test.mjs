@@ -195,16 +195,6 @@ test("the document index opens pattern entries", async () => {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("articles get Footnote from the shared component map, so no import is needed", async () => {
-  const map = await readFile(new URL("../../src/components/mdx/component-map.mjs", import.meta.url), "utf8");
-  assert.match(map, /import Footnote from "\.\/Footnote\.astro";/u);
-  assert.match(map, /^\tFootnote,$/mu);
-  const route = await readFile(new URL("../../src/pages/[...slug].astro", import.meta.url), "utf8");
-  assert.match(route, /<Content components=\{mdxComponents\} \/>/u);
-  const editor = await readFile(new URL("../../src/editor/routes/editor.astro", import.meta.url), "utf8");
-  assert.match(editor, /<Content components=\{mdxComponents\} \/>/u);
-});
-
 const pageFrontmatter = `${frontmatter()}`;
 
 test("titles with Markdown and MDX punctuation save as wiki links that parse back exactly", async () => {

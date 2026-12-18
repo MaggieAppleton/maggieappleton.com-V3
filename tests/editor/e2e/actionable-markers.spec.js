@@ -21,7 +21,6 @@ test.describe("link editing and the actionable TODO drawer", () => {
 		resolve: `drawer-resolve-${id}`,
 		footnote: `drawer-footnote-${id}`,
 		citation: `drawer-citation-${id}`,
-		proof: `drawer-proof-${id}`,
 	};
 	const notePath = (slug) => `src/content/notes/${slug}.mdx`;
 	const read = (slug) => readFile(fixture.resolve(notePath(slug)), "utf8");
@@ -38,7 +37,6 @@ test.describe("link editing and the actionable TODO drawer", () => {
 		await fixture.write(notePath(docs.resolve), `${frontmatter("Drawer resolve test")}Here is a diagram [visual: a scroll-driven chart] in the middle.\n\nTODO: tighten the ending\n`);
 		await fixture.write(notePath(docs.footnote), `${frontmatter("Drawer footnote test")}The garden grew fast [note: check the date with Kate] last spring.<Footnote idName={1}>An authored note.</Footnote>\n`);
 		await fixture.write(notePath(docs.citation), `${frontmatter("Drawer citation test")}${claim} [citation: are they doing that?].\n`);
-		await fixture.write(notePath(docs.proof), `${frontmatter("The software factory")}${claim} [citation: are they doing that?]. They pair a [harness]() with an [eval suite](https://example.com/evals) and ship daily.\n\nThe garden grew fast [note: check the date with Kate] last spring. TODO: tighten this section\n\n[visual: a scroll-driven chart of agent loops]\n`);
 		server = await startFixtureServer(fixture.root, { timeout: 150_000 });
 	});
 
@@ -92,7 +90,7 @@ test.describe("link editing and the actionable TODO drawer", () => {
 			clip: { x: left, y: top, width: right - left, height: bottom - top } });
 	}
 
-	test("edits a link's URL and text, unlinks it, and adds one with Ctrl+K", async ({ page }) => {
+	test("edits a link's URL and text, unlinks it, and adds one with Cmd/Ctrl+K", async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 860 });
 		await openEditor(page, docs.links);
 		const link = page.locator(".editor-body a", { hasText: "garden essay" });
@@ -117,7 +115,7 @@ test.describe("link editing and the actionable TODO drawer", () => {
 		await expect(page.locator(".editor-body a", { hasText: "new garden essay" })).toHaveCount(0);
 		await expect(page.getByRole("textbox", { name: "Article body" })).toBeFocused();
 
-		// Select "plain words" and press Ctrl+K to link it; Escape on a fresh link leaves no link behind.
+		// Select "plain words" and press Cmd/Ctrl+K to link it; Escape on a fresh link leaves no link behind.
 		await page.locator(".editor-body p", { hasText: "plain words" }).click();
 		await page.evaluate(() => {
 			const walker = document.createTreeWalker(document.querySelector(".editor-body"), NodeFilter.SHOW_TEXT);
@@ -133,7 +131,7 @@ test.describe("link editing and the actionable TODO drawer", () => {
 				return;
 			}
 		});
-		await page.keyboard.press("Control+k");
+		await page.keyboard.press("ControlOrMeta+k");
 		await expect(url).toBeFocused();
 		await url.fill("https://example.com/plain");
 		await page.keyboard.press("Enter");
@@ -148,10 +146,12 @@ test.describe("link editing and the actionable TODO drawer", () => {
 		await openEditor(page, docs.empty);
 		const link = page.locator(".editor-body a", { hasText: "software factories" });
 		await expect(link).toHaveCSS("text-decoration-style", "dashed");
+		await proof(page, "empty-link-styled", page.locator(".editor-body p").first());
 		await link.click();
 		const url = page.getByRole("textbox", { name: "URL" });
 		await expect(url).toBeFocused();
 		await expect(page.getByRole("button", { name: "Add link" })).toBeVisible();
+		await proof(page, "empty-link-add-url", page.locator(".editor-body p").first(), page.locator(".local-link-dialog"));
 		await url.fill("https://example.com/factories");
 		await page.keyboard.press("Enter");
 		await expect(link).toHaveAttribute("href", "https://example.com/factories");
@@ -225,11 +225,13 @@ test.describe("link editing and the actionable TODO drawer", () => {
 		const drawer = await openDrawer(page);
 		const findSources = card(drawer, "citation", "are they doing that?").getByRole("button", { name: "Find sources" });
 		await expect(findSources).toBeEnabled();
+		await proof(page, "todo-drawer");
 		await findSources.click();
 		const dialog = page.getByRole("dialog", { name: "Citation needed" });
 		await expect(dialog).toContainText("are they doing that?");
 		await expect(dialog).toContainText(claim);
 		await expect(dialog).toContainText(source.passage);
+		await proof(page, "find-sources");
 		expect(requests).toHaveLength(1);
 		expect(requests[0].action).toBe("search");
 		expect(requests[0].claim).toContain(claim);
@@ -241,30 +243,4 @@ test.describe("link editing and the actionable TODO drawer", () => {
 		await saved(page, docs.citation, `[${claim}](${source.url}).`);
 	});
 
-	test("proof screenshots: styled empty links and the actionable drawer", async ({ page }) => {
-		test.skip(!proofDir, "Only for review screenshots");
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.route("**/_editor/api/assist/status", (route) => route.fulfill({ json: {
-			judge: { available: true }, tools: { checks: { available: true } },
-			config: { tools: { checks: { enabled: { citation: false, hedging: false, objection: false, cliche: false } } },
-				timing: { sentenceIdleMs: 20, documentIdleMs: 50 } },
-		} }));
-		await page.route("**/_editor/api/assist/judge", (route) => route.fulfill({ json: { errors: [], annotations: [] } }));
-		await page.route("**/_editor/api/assist/sidecar**", (route) => route.fulfill({ json: { dismissals: [] } }));
-		await page.route("**/_editor/api/assist/citations", (route) => route.fulfill({ json: { sources: [source] } }));
-		await openEditor(page, docs.proof);
-		const paragraph = page.locator(".editor-body p", { hasText: "harness" });
-		await proof(page, "empty-link-styled", paragraph);
-		await page.locator(".editor-body a", { hasText: "harness" }).click();
-		await expect(page.getByRole("textbox", { name: "URL" })).toBeFocused();
-		await proof(page, "empty-link-add-url", paragraph, page.locator(".local-link-dialog"));
-		await page.keyboard.press("Escape");
-		const drawer = await openDrawer(page);
-		await card(drawer, "note", "check the date").hover();
-		await proof(page, "todo-drawer");
-		await card(drawer, "citation", "are they doing that?").getByRole("button", { name: "Find sources" }).click();
-		const dialog = page.getByRole("dialog", { name: "Citation needed" });
-		await expect(dialog).toContainText(source.passage);
-		await proof(page, "find-sources");
-	});
 });

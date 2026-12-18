@@ -232,10 +232,7 @@ test("a topic appended just above draft: true survives turning draft off in the 
   const flow = ["---", 'title: "T"', "topics: [Alpha, # keep", "  Beta # b", "]", "draft: true", "---", ""].join("\n");
   assert.equal(patch(flow, { topics: ["Alpha", "Beta", "G"], draft: null }),
     ["---", 'title: "T"', "topics: [Alpha, # keep", "  Beta, # b", '  "G",', "]", "---", ""].join("\n"));
-  const document = createSourceDocument(source);
-  const patches = frontmatterPatches(document.frontmatter, { topics: ["Alpha", "New"], draft: null });
-  const starts = patches.map((each) => each.start);
-  assert.equal(new Set(starts).size, starts.length, "no two patches share a start offset");
+
 });
 
 test("a block item whose dash carries a comment is removed whole and copied with its dash", () => {

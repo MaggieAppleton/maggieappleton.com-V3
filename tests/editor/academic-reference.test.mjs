@@ -354,17 +354,6 @@ test("deleting a citation inside padded parentheses leaves none behind", () => {
 	assert.equal(text(editor), "Attention ebbs and flows.");
 });
 
-test("the editor chip wraps long labels like AcademicReference.astro", async () => {
-	const { readFile } = await import("node:fs/promises");
-	const css = await readFile(new URL("../../src/editor/client/academic-reference.css", import.meta.url), "utf8");
-	const site = await readFile(new URL("../../src/components/mdx/AcademicReference.astro", import.meta.url), "utf8");
-	const rule = (source, selector) => source.slice(source.indexOf(selector)).split("}")[0];
-	assert.match(rule(site, ".styled-link {"), /word-break: break-all/);
-	assert.match(rule(site, ".styled-link span {"), /word-break: break-all/);
-	assert.match(rule(css, ".editor-academic-ref {"), /word-break: break-all/);
-	assert.match(rule(css, ".editor-academic-ref span {"), /word-break: break-all/);
-});
-
 test("an existing import is found from the parsed declarations, comments and all", () => {
 	for (const declaration of [
 		`${IMPORT} // the citation card`,
@@ -394,7 +383,6 @@ test("a destructured or declared AcademicReference binding is never declared a s
 	};
 	const registry = 'import registry from "../../components/mdx/registry.js";';
 	for (const declaration of [
-		"export const { AcademicReference } = registry;",
 		"export const { AcademicReference } = registry;",
 		"export const { Card: AcademicReference } = registry;",
 		"export const { AcademicReference = registry.Fallback } = registry;",

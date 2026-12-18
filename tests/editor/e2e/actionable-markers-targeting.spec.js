@@ -53,13 +53,13 @@ test.describe("TODO drawer actions target the marker they belong to", () => {
 
 	// Phase 1's serializer backslash-escapes `[` and some punctuation in the text it
 	// re-writes around an inserted footnote or link (its own "Add footnote" does the
-	// same). Compare without those escapes; the scanner still reads `\[` markers.
-	const plain = (source) => source.replace(/\\([[.])/gu, "$1");
+	// same). Normalize only literal marker text, never Markdown link delimiters.
+	const markerText = (source) => source.replace(/\\\[(?=note:|citation:)/gu, "[");
 
 	async function saved(page, slug, text) {
 		await page.keyboard.press("Control+s");
-		await expect.poll(async () => plain(await read(slug)), { timeout: 15_000 }).toContain(text);
-		return plain(await read(slug));
+		await expect.poll(() => read(slug), { timeout: 15_000 }).toContain(text);
+		return read(slug);
 	}
 
 	async function openDrawer(page) {
@@ -85,6 +85,11 @@ test.describe("TODO drawer actions target the marker they belong to", () => {
 		const file = await saved(page, docs.links, "Second [same words](https://example.com/second) there.");
 		expect(file).toContain("First [same words]() here.");
 		expect(file.match(/same words/g)).toHaveLength(2);
+		await openEditor(page, docs.links);
+		const links = page.locator(".editor-body a", { hasText: "same words" });
+		await expect(links).toHaveCount(2);
+		await expect(links.nth(0)).toHaveAttribute("href", "");
+		await expect(links.nth(1)).toHaveAttribute("href", "https://example.com/second");
 	});
 
 	test("To footnote converts only the note it was clicked for, and Undo restores the marker", async ({ page }) => {
@@ -108,7 +113,7 @@ test.describe("TODO drawer actions target the marker they belong to", () => {
 		await cards(drawer, "note", "verify this").nth(1).getByRole("button", { name: "To footnote" }).click();
 		const file = await saved(page, docs.notes,
 			"Beta grew<Footnote idName={2}>verify this</Footnote> tomorrow.<Footnote idName={1}>Existing.</Footnote>");
-		expect(file).toContain("Alpha grew [note: verify this] today.");
+		expect(markerText(file)).toContain("Alpha grew [note: verify this] today.");
 		// The untouched note is still a marker after a reload, escaped or not.
 		await openEditor(page, docs.notes);
 		await expect(cards(await openDrawer(page), "note", "verify this")).toHaveCount(1);
@@ -148,11 +153,11 @@ test.describe("TODO drawer actions target the marker they belong to", () => {
 		await expect(body).not.toContainText("Dogs bark often [citation:");
 		await expect(page.locator(".editor-body a", { hasText: "Dogs bark often" })).toHaveAttribute("href", source.url);
 		const file = await saved(page, docs.citations, `[Dogs bark often](${source.url}).`);
-		expect(file).toContain("Cats sleep a lot [citation: are they really?].");
+		expect(markerText(file)).toContain("Cats sleep a lot [citation: are they really?].");
 
 		// Undo in the article brings the removed marker back.
 		await page.locator(".editor-body p", { hasText: "Cats sleep" }).click({ position: { x: 5, y: 5 } });
-		await page.keyboard.press("Control+z");
+		await page.keyboard.press("ControlOrMeta+z");
 		await expect(body).toContainText("Dogs bark often [citation: are they really?].");
 		await expect(body).toContainText("Cats sleep a lot [citation: are they really?].");
 	});
