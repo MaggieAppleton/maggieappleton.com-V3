@@ -27,7 +27,7 @@ const ACTIVE = "local-writing-editor:active-mount";
 test.describe.serial("tearing down the editor route", () => {
 	let fixture;
 	let server;
-	const slugs = ["navigate", "offline", "remount", "delayed"].map((name) => `teardown-${name}`);
+	const slugs = ["navigate", "offline", "remount", "delayed", "precommit"].map((name) => `teardown-${name}`);
 
 	test.beforeAll(async () => {
 		test.setTimeout(300_000);
@@ -158,6 +158,41 @@ test.describe.serial("tearing down the editor route", () => {
 		await typeAtEnd(second, " Written after a delayed lock.");
 		await expect(second.locator(".editor-dock-save-live-status")).toHaveText("Saved", { timeout: 30_000 });
 		expect(await disk(slugs[3])).toContain("Written after a delayed lock.");
+		await first.close();
+		await second.close();
+	});
+
+	test("a teardown after the lock is granted but before React commits still lets the lock go", async ({ context }) => {
+		// Independent review of cdece2a: with render() scheduled but not yet committed,
+		// unmount() ran no effect cleanups, so the granted Web Lock stayed held.
+		const first = await context.newPage();
+		await blockHotReload(first);
+		await first.addInitScript((key) => {
+			const request = navigator.locks.request.bind(navigator.locks);
+			navigator.locks.request = (name, options, callback) => {
+				if (!name.startsWith("local-writing-editor:")) return request(name, options, callback);
+				return request(name, options, (lock) => {
+					const held = callback(lock);
+					// Two microtasks: the first lets start() settle, the second comes after
+					// root.render() has scheduled React's commit, which runs in a later task.
+					queueMicrotask(() => queueMicrotask(() => {
+						window.__tornDownBeforeCommit = document.querySelectorAll(".editor-body").length === 0
+							&& typeof window[Symbol.for(key)] === "function";
+						document.dispatchEvent(new Event("astro:before-swap"));
+					}));
+					return held;
+				});
+			};
+		}, ACTIVE);
+		await first.goto(editorUrl(slugs[4]));
+		await expect.poll(() => first.evaluate(() => window.__tornDownBeforeCommit), { timeout: 30_000 }).toBe(true);
+		await expect.poll(() => first.evaluate((key) => window[Symbol.for(key)], ACTIVE)).toBeUndefined();
+		await first.waitForTimeout(1_000);
+		await expect(first.locator("[contenteditable]")).toHaveCount(0);
+		expect(await heldLocks(first)).toHaveLength(0);
+		const second = await context.newPage();
+		await open(second, slugs[4]);
+		await expect(second.locator(".editor-lock-notice")).toHaveCount(0);
 		await first.close();
 		await second.close();
 	});

@@ -613,10 +613,12 @@ export function mountWritingEditor() {
 		try { control.leave?.(); } catch (failure) { console.error(failure); }
 		observer.disconnect();
 		unmountTalkSlides?.();
-		// Unmounting runs the editor's cleanups, which dispose its session and release the lock.
-		if (root) root.unmount();
-		else lock.dispose();
+		// Unmounting runs the editor's cleanups (its session, its lock), but only once
+		// React has committed: a render still scheduled when this runs installed none.
+		// So release the lock here too; dispose() is safe to call more than once.
+		root?.unmount();
 		root = null;
+		lock.dispose();
 		staging.remove();
 		for (const cleanup of fieldCleanups) cleanup();
 		addedDescription?.remove();
