@@ -15,13 +15,13 @@ async function shot(page, name) {
 const slug = "frontmatter-drawer-fixture";
 const path = `src/content/notes/${slug}.mdx`;
 const prose = [
-	"Agents don’t sleep. They don’t take lunch, lose focus at three in the afternoon, or need a long weekend to come back to a problem with fresh eyes. Humans do, and the gap between those two clocks is where most of the friction lives.",
-	"When I hand a task to an agent and walk away, I come back to a wall of finished work that I now have to review, understand, and take responsibility for. The work arrived on agent time; the review has to happen on human time.",
-	"So what would it look like to design agent systems that respect our rhythms rather than flatten them? [TODO: answer this]",
+	"Orchard keepers review orchard paths before opening the garden. Each team records the weather and checks that every gate is ready for visitors.",
+	"At midday the team compares notes, shares a meal, and chooses the next row to tend. The plan stays flexible when rain arrives or a neighbour needs help.",
+	"A weekly review keeps the orchard healthy across the changing seasons. [TODO: answer this]",
 ];
 const source = `---
-title: "Harmonising Agent Time with Human Time"
-description: "How we can shape agent architectures around the daily rhythms and attention of humans"
+title: "Orchard planning fixture"
+description: "Synthetic prose for publishing fields and live reading metrics"
 # Dates are calendar days
 startDate: "2026-11-04"
 updated: "2026-11-04"
@@ -127,10 +127,24 @@ test.describe.serial("frontmatter drawer and reading metrics", () => {
 		await page.mouse.move(10, 10);
 		await shot(page, "4-metrics-pill");
 
-		await body.getByText("where most of the friction lives").click();
-		await page.keyboard.press("End");
-		// End is the end of the wrapped line, mid-sentence; spaces on both sides keep the words apart.
-		await page.keyboard.type(" Five more words go here ", { delay: 20 });
+		await body.click();
+		await page.evaluate(() => {
+			const walker = document.createTreeWalker(document.querySelector(".editor-body"), NodeFilter.SHOW_TEXT);
+			while (walker.nextNode()) {
+				const offset = walker.currentNode.textContent.indexOf("orchard paths");
+				if (offset < 0) continue;
+				const range = document.createRange();
+				range.setStart(walker.currentNode, offset + "orchard paths".length);
+				range.collapse(true);
+				const selection = window.getSelection();
+				selection.removeAllRanges();
+				selection.addRange(range);
+				document.dispatchEvent(new Event("selectionchange"));
+				return;
+			}
+			throw new Error("Missing fixture word boundary");
+		});
+		await page.keyboard.type(" Five more words go here", { delay: 20 });
 		await expect(words).toHaveText(String(initial + 5), { timeout: 5_000 });
 		await expect.poll(() => readFile(fixture.resolve(path), "utf8"), { timeout: 15_000 })
 			.toContain(" Five more words go here ");
