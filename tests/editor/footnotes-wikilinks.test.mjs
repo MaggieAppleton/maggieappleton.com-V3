@@ -339,6 +339,31 @@ test("validation keeps a footnote written in a heading to that same heading", as
     .replace("## Same\n\nB.", "## Same<Footnote idName={1}>Old.</Footnote>\n\nB.")), /heading or another footnote/u);
 });
 
+test("a heading footnote's heading is known by where it sits, not by its text", async () => {
+  // Review 5c312604: heading text was the identity, so renaming the heading
+  // rejected a legitimate save and swapping two titles hid a moved footnote.
+  const legacy = `${frontmatter()}Intro.\n\n## First<Footnote idName={1}>Old.</Footnote>\n\nAlpha prose.\n\n## Second\n\nBeta prose.\n`;
+  // Renaming the heading that holds it is a normal edit.
+  await validate(legacy, legacy.replace("## First<", "## A better first<"));
+  await validate(legacy, legacy.replace("## First<", "## First, renamed<").replace("Alpha prose.", "Alpha prose, edited."));
+  // So are headings added or removed elsewhere, and edits to the other heading.
+  await validate(legacy, legacy.replace("Intro.", "Intro.\n\n## New opening"));
+  await validate(legacy, legacy.replace("Beta prose.", "Beta prose.\n\n## Coda\n\nEnd."));
+  await validate(legacy, legacy.replace("## Second\n\n", ""));
+  await validate(legacy, legacy.replace("## Second", "## Second, renamed"));
+  // Swapping the titles while moving the footnote to the other section is still a move.
+  await assert.rejects(validate(legacy, legacy
+    .replace("## First<Footnote idName={1}>Old.</Footnote>", "## Second")
+    .replace("## Second\n\nBeta", "## First<Footnote idName={1}>Old.</Footnote>\n\nBeta")), /heading or another footnote/u);
+  // As is moving it with a rename, or to a new heading in another section.
+  await assert.rejects(validate(legacy, legacy
+    .replace("## First<Footnote idName={1}>Old.</Footnote>", "## First")
+    .replace("## Second", "## Second, renamed<Footnote idName={1}>Old.</Footnote>")), /heading or another footnote/u);
+  await assert.rejects(validate(legacy, legacy
+    .replace("## First<Footnote idName={1}>Old.</Footnote>", "## First")
+    .replace("Beta prose.", "Beta prose.\n\n## Coda<Footnote idName={1}>Old.</Footnote>")), /heading or another footnote/u);
+});
+
 test("wiki links survive a reference definition with the same label", async () => {
   const colliding = `${frontmatter()}See [[Target]] and [[Other]] here.\n\n[Target]: https://example.com\n`;
   const document = createSourceDocument(colliding);

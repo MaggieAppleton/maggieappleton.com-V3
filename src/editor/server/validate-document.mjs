@@ -47,20 +47,66 @@ function protectedSource(document, { withoutImport = null } = {}) {
 	return regions;
 }
 
-/**
- * Which heading this is: its level and the text outside its footnotes, with a
- * count for identical headings, so a footnote moved to another heading shows.
- */
-function headingKeys() {
-	const seen = new Map();
-	const textOf = (node) => node.type === "mdxJsxTextElement" && node.name === FOOTNOTE ? ""
-		: (node.value ?? "") + (node.children ?? []).map(textOf).join("");
-	return (heading) => {
-		const text = `${heading.depth}:${textOf(heading)}`;
-		seen.set(text, (seen.get(text) ?? 0) + 1);
-		return `${text}#${seen.get(text)}`;
-	};
+/** Every heading in document order, with the index of the top-level block it sits in. */
+function headingsOf(document) {
+	const headings = [];
+	function visit(node, top) {
+		if (node.type === "heading") headings.push({ node, top });
+		for (const child of node.children ?? []) visit(child, top);
+	}
+	document.body.children.forEach((child, index) => visit(child, index));
+	return headings;
 }
+
+/**
+ * Where each heading sits, comparably across the original and the edited
+ * document, without trusting heading text (a rename is a normal edit, and two
+ * swapped titles must not hide a footnote moved between sections).
+ * Unchanged non-heading blocks, matched in order, anchor the two documents; a
+ * heading is known by the gap between anchors it falls in and by its position
+ * among that gap's headings, counted from either end, so headings added or
+ * removed elsewhere don't move it.
+ */
+function headingPlaces(original, candidate) {
+	const sources = (document) => document.body.children.map((node) => (node.type === "heading" ? null
+		: document.source.slice(node.position.start.offset, node.position.end.offset)));
+	const a = sources(original);
+	const b = sources(candidate);
+	// Longest common subsequence of the non-heading blocks.
+	const lengths = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+	for (let i = a.length - 1; i >= 0; i--) {
+		for (let j = b.length - 1; j >= 0; j--) {
+			lengths[i][j] = a[i] !== null && a[i] === b[j] ? lengths[i + 1][j + 1] + 1
+				: Math.max(lengths[i + 1][j], lengths[i][j + 1]);
+		}
+	}
+	const anchoredA = new Uint8Array(a.length);
+	const anchoredB = new Uint8Array(b.length);
+	for (let i = 0, j = 0; i < a.length && j < b.length;) {
+		if (a[i] !== null && a[i] === b[j]) { anchoredA[i++] = 1; anchoredB[j++] = 1; }
+		else if (lengths[i + 1][j] >= lengths[i][j + 1]) i++;
+		else j++;
+	}
+	const places = (document, anchored) => {
+		const headings = headingsOf(document);
+		const gapBefore = [];
+		let gap = 0;
+		for (let index = 0; index < anchored.length; index++) {
+			gapBefore.push(gap);
+			if (anchored[index]) gap++;
+		}
+		const gaps = headings.map(({ top }) => gapBefore[top]);
+		return new Map(headings.map(({ node }, index) => {
+			const sameGap = gaps.filter((each) => each === gaps[index]).length;
+			const fromStart = gaps.slice(0, index).filter((each) => each === gaps[index]).length;
+			return [node, { gap: gaps[index], fromStart, fromEnd: sameGap - 1 - fromStart }];
+		}));
+	};
+	return { original: places(original, anchoredA), candidate: places(candidate, anchoredB) };
+}
+
+const sameHeadingPlace = (a, b) => Boolean(a && b) && a.gap === b.gap
+	&& (a.fromStart === b.fromStart || a.fromEnd === b.fromEnd);
 
 /**
  * The editor may add exactly one import, to this document's own path of
@@ -83,9 +129,8 @@ function academicImportChange(original, candidate, record) {
 	return { original: null, candidate: null };
 }
 
-function componentWrappers(document) {
+function componentWrappers(document, places) {
 	const wrappers = [];
-	const headingKey = headingKeys();
 	function visit(node, context) {
 		let inside = context;
 		if (isWritingComponent(node)) {
@@ -93,8 +138,8 @@ function componentWrappers(document) {
 			wrappers.push({ name: node.name, shell: componentShell(node, document.source), ...context });
 			if (node.name === FOOTNOTE) inside = { ...inside, inFootnote: true };
 		}
-		// `inHeading` names the heading, so an authored footnote can stay in its own.
-		if (node.type === "heading") inside = { ...inside, inHeading: headingKey(node) };
+		// `inHeading` places the heading, so an authored footnote can stay in its own.
+		if (node.type === "heading") inside = { ...inside, inHeading: places.get(node) };
 		for (const child of node.children ?? []) visit(child, inside);
 	}
 	visit(document.body, { inFootnote: false, inHeading: false });
@@ -155,7 +200,8 @@ export async function assertPermittedSourceChange({ originalSource, candidateSou
 		!== JSON.stringify(protectedSource(candidate, { withoutImport: importChange.candidate }))) {
 		invalid("Protected MDX source changed");
 	}
-	assertComponentWrappers(componentWrappers(original), componentWrappers(candidate));
+	const places = headingPlaces(original, candidate);
+	assertComponentWrappers(componentWrappers(original, places.original), componentWrappers(candidate, places.candidate));
 }
 
 /**
@@ -178,7 +224,7 @@ function assertComponentWrappers(original, candidate) {
 			// An authored footnote may stay where it was written, but not move
 			// into a heading (or a different heading) or another footnote.
 			if ((wrapper.inFootnote && !authored[found].inFootnote)
-				|| (wrapper.inHeading && wrapper.inHeading !== authored[found].inHeading)) {
+				|| (wrapper.inHeading && !sameHeadingPlace(wrapper.inHeading, authored[found].inHeading))) {
 				invalid("A footnote cannot go inside a heading or another footnote");
 			}
 			next = found + 1;
