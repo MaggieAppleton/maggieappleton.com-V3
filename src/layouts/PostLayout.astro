@@ -217,16 +217,31 @@ const pageMetadata = entry && isCanonicalPublicArticle({
 		inset-inline-end: calc(env(safe-area-inset-right, 0px) + var(--space-xs));
 		z-index: 20; /* Above prose/TOC, below the navigation menus. */
 		justify-content: center;
-		min-inline-size: 44px;
-		min-block-size: 44px;
-		padding: var(--space-xs) var(--space-s);
-		background: var(--color-cream);
-		border: 1px solid var(--color-tinted-cream);
+		padding: 5px 11px;
+		border-radius: 999px;
+		line-height: 1.2;
+		background: #1b1b1b;
+		color: #fff;
 		box-shadow: var(--box-shadow-sm);
+	}
+
+	/* Keep the touch target generous without putting a large surface over prose. */
+	.post-edit-link.is-floating::before {
+		content: "";
+		position: absolute;
+		inset-block-start: 50%;
+		inset-inline-start: 50%;
+		inline-size: max(100%, 44px);
+		block-size: max(100%, 44px);
+		transform: translate(-50%, -50%);
 	}
 
 	.post-edit-link:is(:hover, :focus-visible) {
 		background: var(--color-gray-100);
+	}
+
+	.post-edit-link.is-floating:is(:hover, :focus-visible) {
+		background: #333;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

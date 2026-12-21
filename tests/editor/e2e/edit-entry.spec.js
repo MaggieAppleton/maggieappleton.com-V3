@@ -38,11 +38,18 @@ async function expectUpperRight(edit, page) {
 		const box = await edit.boundingBox();
 		const { width } = page.viewportSize();
 		return box && box.y >= 0 && box.y < 100 && box.x > width / 2
-			&& box.x + box.width <= width && box.height >= 44;
+			&& box.x + box.width <= width && box.width <= 70 && box.height <= 36;
 	}).toBe(true);
 	// Visibility alone doesn't catch another sticky control covering the link.
 	await expect(edit).toBeInViewport({ ratio: 1 });
 	await edit.click({ trial: true });
+	// The compact visible pill must still accept input across a 44px target.
+	await expect.poll(() => edit.evaluate((link) => {
+		const box = link.getBoundingClientRect();
+		return [-21, 21].every((dy) => document.elementFromPoint(
+			box.x + box.width / 2, box.y + box.height / 2 + dy,
+		) === link);
+	})).toBe(true);
 }
 
 test.describe.serial("Edit while reading a post", () => {
@@ -78,11 +85,19 @@ test.describe.serial("Edit while reading a post", () => {
 		await capture(page, "header");
 		const headerBox = await edit.boundingBox();
 		await edit.focus();
+		await scroll(page, Math.max(0, headerBox.y - 32));
+		await expect.poll(async () => (await edit.boundingBox())?.y).toBeCloseTo(32, 0);
+		await scroll(page, headerBox.y + 32);
+		await expectUpperRight(edit, page);
 		await scroll(page, 1100);
 		await expectUpperRight(edit, page);
 		await expect(edit).toBeFocused();
 		await expect(edit).toHaveAttribute("href", `/_editor?documentId=notes%3A${slugs[0]}`);
 		await capture(page, "scrolled");
+		await page.emulateMedia({ colorScheme: "dark" });
+		await expectUpperRight(edit, page);
+		await capture(page, "scrolled-dark");
+		await page.emulateMedia({ colorScheme: "light" });
 		await page.setViewportSize({ width: 320, height: 700 });
 		await expectUpperRight(edit, page);
 		await page.setViewportSize({ width: 1280, height: 800 });
@@ -99,6 +114,7 @@ test.describe.serial("Edit while reading a post", () => {
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		const edit = await open(page);
 		await expect(edit).toBeInViewport({ ratio: 1 });
+		await capture(page, "narrow-header");
 		await scroll(page, 1100);
 		await expectUpperRight(edit, page);
 		await capture(page, "narrow-scrolled");
