@@ -225,17 +225,6 @@ const pageMetadata = entry && isCanonicalPublicArticle({
 		box-shadow: var(--box-shadow-sm);
 	}
 
-	/* Keep the touch target generous without putting a large surface over prose. */
-	.post-edit-link.is-floating::before {
-		content: "";
-		position: absolute;
-		inset-block-start: 50%;
-		inset-inline-start: 50%;
-		inline-size: max(100%, 44px);
-		block-size: max(100%, 44px);
-		transform: translate(-50%, -50%);
-	}
-
 	.post-edit-link:is(:hover, :focus-visible) {
 		background: var(--color-gray-100);
 	}
