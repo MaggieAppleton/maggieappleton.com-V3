@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import {
   buildFixtureProject,
@@ -17,6 +17,7 @@ const bannedEditorOutput = [
   "X-Local-Editor-Token",
   "local-writing-editor",
   "local-edit-link",
+  "<post-edit-link",
   "@mdxeditor/editor",
 ];
 const fixtureBuildTimeout = 1_800_000;
@@ -94,6 +95,15 @@ ${sentinel}
     const draftResponse = await fetch(`${preview.origin}${draftPreviewPath}`);
     assert.equal(draftResponse.status, 404, "draft must not have a production page");
     assert.equal((await draftResponse.text()).includes(sentinel), false, "draft route response leaked the sentinel");
+  });
+
+  test("a production post has no Edit action at the top or after scrolling", async ({ page }) => {
+    const response = await page.goto(`${preview.origin}/tools-for-thought`);
+    expect(response.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo({ top: 1100, behavior: "instant" }));
+    await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
   });
 
   test("production preview has no editor handler and cannot modify fixture content", async () => {

@@ -116,7 +116,7 @@ const pageMetadata = entry && isCanonicalPublicArticle({
 	pageMetadata={pageMetadata}
 >
 	<header class="header-section">
-		<div class="above-title cascade" style="--cascade: 0">
+		<div class:list={["above-title", editUrl ? "cascade-fade" : "cascade"]} style="--cascade: 0">
 			<div class="back-link">
 				<a href={`/${frontmatter.type}s`}>
 					<Icon name="heroicons:arrow-left" size={16} />
@@ -131,7 +131,11 @@ const pageMetadata = entry && isCanonicalPublicArticle({
 			/>
 			<GrowthStage stage={frontmatter.growthStage as "budding" | "evergreen" | "seedling"} />
 			{frontmatter.draft && <span class="draft-label">Draft</span>}
-			{editUrl && <a href={editUrl} style="margin-left: auto;">Edit</a>}
+			{editUrl && (
+				<post-edit-link>
+					<a href={editUrl} class="post-edit-link">Edit</a>
+				</post-edit-link>
+			)}
 		</div>
 		<div class="title-container">
 			<h1 class="cascade" style="--cascade: 1">{frontmatter.title}</h1>
@@ -164,7 +168,77 @@ const pageMetadata = entry && isCanonicalPublicArticle({
 	<WebMentions postSlug={currentSlug} hasBacklinks={backlinks.length > 0} />
 </Layout>
 
+<script>
+	if (import.meta.env.DEV && !customElements.get("post-edit-link")) {
+		customElements.define("post-edit-link", class extends HTMLElement {
+			observer?: IntersectionObserver;
+
+			connectedCallback() {
+				const link = this.querySelector("a");
+				if (!link) return;
+				// Observe the reserved header space, not the link that moves.
+				this.observer = new IntersectionObserver(([entry]) => {
+					link.classList.toggle("is-floating", entry.boundingClientRect.top < 0);
+				}, { threshold: [0, 1] });
+				this.observer.observe(this);
+			}
+
+			disconnectedCallback() {
+				this.observer?.disconnect();
+			}
+		});
+	}
+</script>
+
 <style>
+	.above-title:has(post-edit-link) {
+		flex-wrap: wrap;
+	}
+
+	post-edit-link {
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-end;
+		flex-shrink: 0;
+		margin-inline-start: auto;
+		inline-size: 2.5rem;
+		block-size: 24px;
+	}
+
+	.post-edit-link {
+		padding-inline: var(--space-2xs);
+		border-radius: var(--border-radius-sm);
+		transition: background-color var(--dur-quick) var(--ease-hover);
+	}
+
+	.post-edit-link.is-floating {
+		position: fixed;
+		inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--space-xs));
+		inset-inline-end: calc(env(safe-area-inset-right, 0px) + var(--space-xs));
+		z-index: 20; /* Above prose/TOC, below the navigation menus. */
+		justify-content: center;
+		padding: 5px 11px;
+		border-radius: 999px;
+		line-height: 1.2;
+		background: #1b1b1b;
+		color: #fff;
+		box-shadow: var(--box-shadow-sm);
+	}
+
+	.post-edit-link:is(:hover, :focus-visible) {
+		background: var(--color-gray-100);
+	}
+
+	.post-edit-link.is-floating:is(:hover, :focus-visible) {
+		background: #333;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.post-edit-link {
+			transition: none;
+		}
+	}
+
 	.title-container {
 		padding: var(--space-s) 0 var(--space-l);
 		border-bottom: 1px solid var(--color-tinted-cream);
