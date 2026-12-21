@@ -1,6 +1,7 @@
 import {
 	addExportVisitor$,
 	addImportVisitor$,
+	createRootEditorSubscription$,
 	exportLexicalTreeToMdast,
 	exportVisitors$,
 	jsxComponentDescriptors$,
@@ -27,6 +28,7 @@ export function createIdentityAdapter(sourceDocument, bodyOffset) {
 		sourceIds.set(`${entry.type}:${entry.start - bodyOffset}:${entry.end - bodyOffset}`, entry.id);
 	}
 	let realm;
+	let sourceLines = [];
 	function annotate(node) {
 		const { start, end } = node.position ?? {};
 		if (start && end) {
@@ -37,6 +39,11 @@ export function createIdentityAdapter(sourceDocument, bodyOffset) {
 	}
 	const plugin = realmPlugin({
 		init(r) {
+			// The source can be ready before React attaches Lexical's DOM root.
+			// Root listeners run after reconciliation, when keys resolve to elements.
+			r.pub(createRootEditorSubscription$, (editor) => editor.registerRootListener((root) => {
+				if (root) applySourceLines(editor);
+			}));
 			r.pub(addImportVisitor$, {
 				priority: 1000,
 				testNode: "root",
@@ -105,14 +112,17 @@ export function createIdentityAdapter(sourceDocument, bodyOffset) {
 		reconcilePaste(body);
 		return body;
 	}
-	function showSourceLines(lines) {
-		const editor = realm.getValue(rootEditor$);
+	function applySourceLines(editor) {
 		for (const element of editor.getRootElement()?.children ?? []) {
 			element.removeAttribute("data-source-line");
 		}
-		for (const [key, line] of lines) {
+		for (const [key, line] of sourceLines) {
 			editor.getElementByKey(key)?.setAttribute("data-source-line", String(line));
 		}
+	}
+	function showSourceLines(lines) {
+		sourceLines = lines;
+		applySourceLines(realm.getValue(rootEditor$));
 	}
 	return { plugin, owners, exportBody, showSourceLines };
 }
