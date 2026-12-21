@@ -1104,3 +1104,26 @@ html[data-editor-drawer-open]:has(.editor-dock[data-anchor="top"]) .editor-readi
 @media (prefers-reduced-motion: reduce) {
 	.editor-drawer .editor-marker-action:active { transform: none; }
 }
+
+#local-writing-editor .editor-body > [data-source-line] {
+	position: relative;
+}
+
+#local-writing-editor .editor-body > [data-source-line]::before {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: calc(100% + 0.5rem);
+	content: attr(data-source-line) / "";
+	white-space: nowrap;
+	word-break: normal;
+	font: 0.75rem / 1.8 var(--font-mono, monospace);
+	opacity: 0.6;
+	user-select: none;
+	pointer-events: none;
+}
+
+@media (max-width: 42rem) {
+	#local-writing-editor .editor-body {
+		padding-inline-start: 2.5rem;
+	}
+}

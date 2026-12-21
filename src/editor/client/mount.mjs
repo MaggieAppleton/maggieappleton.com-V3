@@ -271,6 +271,7 @@ function WritingEditor({ article, adapter: initialAdapter, boot, metadata, lock,
 		const captureReadyBaseline = () => {
 			const currentAdapter = adapterRef.current;
 			if (currentAdapter.baselineReady()) {
+				currentAdapter.showInitialSourceLines();
 				restoreScroll();
 				if (pendingRecoveryKey.current === adapterState.key) {
 					pendingRecoveryKey.current = null;

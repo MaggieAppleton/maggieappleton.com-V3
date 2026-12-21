@@ -67,7 +67,7 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 			if (id) baseline.set(id, semanticFingerprint(node));
 		});
 	}
-	function exportBody() {
+	function exportBody(onBlocks) {
 		if (!baseline.size) throw new Error("Editor baseline is not ready");
 		const body = identity.exportBody();
 		// Empty blocks hold the caret after Enter or clearing a paragraph. Keep
@@ -79,6 +79,7 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 			for (const child of node.children) omitEmptyParagraphs(child);
 		}
 		omitEmptyParagraphs(body);
+		onBlocks?.(body.children);
 		function restoreUnchanged(node) {
 			const id = identityOf(node);
 			if (id && original.has(id)) {
@@ -93,7 +94,8 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 		return restoreUnchanged(body);
 	}
 	function exportSource(metadataPatch = {}) {
-		const body = exportBody();
+		let editorBlocks;
+		const body = exportBody((blocks) => { editorBlocks = blocks.filter((node) => node.type !== "mdxjsEsm"); });
 		const { source: bodySource, parsed: bodyParse } = serializeSourceDocumentWithParse(sourceDocument,
 			{ body, academicImportSpecifier: academicImport });
 		let metadataSource = acknowledgedDocument.source;
@@ -127,9 +129,27 @@ export function createEditorAdapter({ source, renderedRoot = null, renderedRegis
 			const localKey = sourceRegionKey(originalEntry);
 			return [sourceRegionKey(entry), renderedRegionKeys?.[localKey] ?? localKey];
 		}));
+		showSourceLines(editorBlocks, recovered);
 		return candidate;
 	}
+	function showSourceLines(editorBlocks, document) {
+		const sourceBlocks = document.body.children.filter((node) => node.type !== "mdxjsEsm");
+		const lines = [];
+		if (editorBlocks.length === sourceBlocks.length &&
+			editorBlocks.every((block, index) => block.type === sourceBlocks[index].type)) {
+			for (const [index, block] of editorBlocks.entries()) {
+				const key = block.data?.__editorLexicalKey
+					?? identity.owners.get(identityOf(block));
+				const line = sourceBlocks[index].position?.start.line;
+				if (key && line) lines.push([key, line]);
+			}
+		}
+		identity.showSourceLines(lines);
+	}
 	return {
+		showInitialSourceLines() {
+			exportBody((blocks) => showSourceLines(blocks.filter((node) => node.type !== "mdxjsEsm"), sourceDocument));
+		},
 		sourceDocument,
 		registry,
 		markdown: source.slice(bodyOffset),

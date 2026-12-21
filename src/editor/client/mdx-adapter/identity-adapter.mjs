@@ -8,7 +8,7 @@ import {
 	realmPlugin,
 	rootEditor$,
 } from "@mdxeditor/editor";
-import { $getRoot, $getState, $setState, createState } from "lexical";
+import { $getRoot, $getState, $isRootNode, $setState, createState } from "lexical";
 import { markInsertedSubtree } from "../../source/document.mjs";
 
 const identityState = createState("sourceIdentity", {
@@ -61,11 +61,12 @@ export function createIdentityAdapter(sourceDocument, bodyOffset) {
 			});
 			r.pub(addExportVisitor$, {
 				priority: 900,
-				testLexicalNode: (node) => Boolean($getState(node, identityState)),
+				testLexicalNode: (node) => Boolean($getState(node, identityState)) || $isRootNode(node.getParent()),
 				visitLexicalNode({ lexicalNode, mdastParent, actions }) {
+					const previous = mdastParent?.children?.at(-1);
 					actions.nextVisitor();
 					const emitted = mdastParent?.children?.at(-1);
-					if (emitted) emitted.data = {
+					if (emitted && emitted !== previous) emitted.data = {
 						...emitted.data,
 						__editorId: $getState(lexicalNode, identityState),
 						__editorLexicalKey: lexicalNode.getKey(),
@@ -104,5 +105,14 @@ export function createIdentityAdapter(sourceDocument, bodyOffset) {
 		reconcilePaste(body);
 		return body;
 	}
-	return { plugin, owners, exportBody };
+	function showSourceLines(lines) {
+		const editor = realm.getValue(rootEditor$);
+		for (const element of editor.getRootElement()?.children ?? []) {
+			element.removeAttribute("data-source-line");
+		}
+		for (const [key, line] of lines) {
+			editor.getElementByKey(key)?.setAttribute("data-source-line", String(line));
+		}
+	}
+	return { plugin, owners, exportBody, showSourceLines };
 }
