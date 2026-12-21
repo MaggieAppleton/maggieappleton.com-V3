@@ -15,23 +15,27 @@ draft: true
 
 Opening paragraph.
 
+<span>Protected sample.</span>
+
 ## Middle heading
 
 Closing paragraph.
 `;
 
-test("visual gutter matches the MDX file before and after inserting a paragraph", async ({ page }) => {
-	test.setTimeout(180_000);
+test("mixed MDX gutter matches the file on load, edit, save, and reload", async ({ page }) => {
+	test.setTimeout(600_000);
 	const fixture = await createFixtureProject({ name: "source-line-numbers" });
 	let server;
 	try {
 		await fixture.write(path, source);
 		server = await startFixtureServer(fixture.root, { timeout: 120_000, autosaveIdleMs: 60_000 });
+		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto(`${server.origin}/_editor?documentId=notes:source-line-numbers`);
 		const body = page.getByRole("textbox", { name: "Article body" });
 		const block = (text) => body.locator(":scope > *").filter({ hasText: text });
 		const blocks = [
 			["Opening paragraph.", "Opening paragraph."],
+			["Protected sample.", "<span>Protected sample.</span>"],
 			["Middle heading", "## Middle heading"],
 			["Closing paragraph.", "Closing paragraph."],
 		];
@@ -41,16 +45,27 @@ test("visual gutter matches the MDX file before and after inserting a paragraph"
 				const line = lines.indexOf(markdown) + 1;
 				expect(line).toBeGreaterThan(0);
 				await expect(block(text)).toHaveAttribute("data-source-line", String(line));
+				await expect.poll(() => block(text).evaluate((element) =>
+					getComputedStyle(element, "::before").content)).toContain(String(line));
 			}
 		}
 		await expectDiskLines(blocks);
-		await body.getByText("Opening paragraph.").click();
-		await page.keyboard.press("Control+Home");
+		await body.focus();
+		await block("Opening paragraph.").evaluate((element) => {
+			const range = document.createRange();
+			range.selectNodeContents(element);
+			range.collapse(true);
+			window.getSelection().removeAllRanges();
+			window.getSelection().addRange(range);
+			document.dispatchEvent(new Event("selectionchange"));
+		});
 		await page.keyboard.insertText("Inserted paragraph.");
 		await page.keyboard.press("Enter");
-		await expect(block("Middle heading")).toHaveAttribute("data-source-line", "15");
+		await expect(block("Middle heading")).toHaveAttribute("data-source-line", "17");
 		await page.getByRole("button", { name: "Save", exact: true }).click();
 		await expect.poll(() => readFile(fixture.resolve(path), "utf8")).toContain("Inserted paragraph.");
+		await expectDiskLines([["Inserted paragraph.", "Inserted paragraph."], ...blocks]);
+		await page.reload();
 		await expectDiskLines([["Inserted paragraph.", "Inserted paragraph."], ...blocks]);
 	} finally {
 		try { await server?.stop(); }
