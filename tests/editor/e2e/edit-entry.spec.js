@@ -123,6 +123,7 @@ test.describe.serial("Edit while reading a post", () => {
 		await page.getByRole("link", { name: "Read the other note" }).focus();
 		await page.keyboard.press("Enter");
 		await expect(page).toHaveURL(`${server.origin}/${slugs[1]}`);
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Editing while reading 2");
 		expect(await page.evaluate(() => window.editEntryNavigationSentinel)).toBe(true);
 		const edit = page.getByRole("link", { name: "Edit", exact: true });
 		await scroll(page, 1100);
@@ -135,6 +136,7 @@ test.describe.serial("Edit while reading a post", () => {
 		await expect(edit).toHaveCount(0);
 		await page.goBack();
 		await expect(page).toHaveURL(`${server.origin}/${slugs[1]}`);
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Editing while reading 2");
 		await scroll(page, 1100);
 		await expectUpperRight(edit, page);
 		await expect(edit).toHaveAttribute("href", `/_editor?documentId=notes%3A${slugs[1]}`);
