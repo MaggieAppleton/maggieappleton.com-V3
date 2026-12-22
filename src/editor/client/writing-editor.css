@@ -625,11 +625,11 @@ html[data-editor-drawer-open] .editor-dock {
 	.editor-drawer, .editor-dock { transition-duration: 1ms; }
 }
 
-/* Word count and reading time: a quiet pill in the top-right corner, just below the site navigation. */
+/* Word count and reading time: the site's corner inset, clear of visible navigation and notices. */
 .editor-reading-metrics {
 	position: fixed;
-	top: 92px;
-	right: 16px;
+	top: calc(max(env(safe-area-inset-top, 0px), var(--editor-metrics-clearance, 0px)) + var(--space-xs));
+	right: calc(env(safe-area-inset-right, 0px) + var(--space-xs));
 	z-index: 20;
 	display: flex;
 	align-items: baseline;
